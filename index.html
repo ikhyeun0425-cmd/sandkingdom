@@ -1,0 +1,2714 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>모래왕국 디펜스 (Sandcastle Defense)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+      background: linear-gradient(180deg, #0ea5e9 0%, #7dd3fc 48%, #e3c48e 100%);
+      touch-action: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    #canvas-wrap.shake { animation: shakeAnim 0.35s ease-in-out; }
+    @keyframes shakeAnim {
+      0%,100% { transform: translate(0,0); }
+      25% { transform: translate(-5px, 3px); }
+      50% { transform: translate(5px, -3px); }
+      75% { transform: translate(-3px, -2px); }
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hidden { display: none !important; }
+    .glass {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.9);
+      box-shadow: 0 10px 28px rgba(15,23,42,0.16);
+    }
+    .hud-pill { white-space: nowrap; flex-shrink: 0; }
+    .btn-tap { transition: transform 0.1s ease; cursor: pointer; touch-action: manipulation; pointer-events: auto; }
+    .btn-tap:active { transform: scale(0.95); }
+    .tool-btn { transition: transform 0.12s ease, background 0.12s ease; cursor: pointer; touch-action: manipulation; }
+    .tool-btn.active {
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      color: #fff; box-shadow: 0 6px 14px rgba(37,99,235,0.36); transform: translateY(-2px);
+    }
+    .tool-btn.active .tool-sub { color: #dbeafe; }
+    #title-overlay { position: fixed; inset: 0; z-index: 9000; pointer-events: auto; }
+    #btn-start { pointer-events: auto; touch-action: manipulation; cursor: pointer; }
+    #overlay-2d { position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
+    .def-badge { position: absolute; transform: translate(-50%, -120%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .hp-bg { width: 38px; height: 5px; background: rgba(15,23,42,0.75); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.45); }
+    .hp-fill { height: 100%; background: #22c55e; transition: width 0.12s ease; }
+    .float-txt {
+      position: absolute; transform: translate(-50%, -50%); font-weight: 900; font-size: 13px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.65); pointer-events: none; animation: floatUp 1.15s ease-out forwards;
+      white-space: nowrap;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.9); }
+      25% { opacity: 1; transform: translate(-50%, -95%) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%, -180%) scale(0.95); }
+    }
+    .set-pop { animation: setPopAnim 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes setPopAnim {
+      0% { opacity: 0; transform: scale(0.75) translateY(20px); }
+      15% { opacity: 1; transform: scale(1.04) translateY(0); }
+      85% { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(0.95) translateY(-16px); }
+    }
+    .scroll-thin::-webkit-scrollbar { width: 5px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.6); border-radius: 999px; }
+    .relic-tab.active { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-wrap"></div>
+  <!-- 2D Projected Labels & Floating Texts -->
+  <div id="overlay-2d"></div>
+
+  <!-- Toast -->
+  <div id="toast-box" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-[9500] pointer-events-none">
+    <div id="toast-msg" class="px-4 py-2 rounded-full bg-slate-900/92 text-white text-xs font-bold shadow-xl border border-white/15 whitespace-nowrap">알림</div>
+  </div>
+
+  <!-- Simulated 2s Free AD Overlay -->
+  <div id="modal-ad" class="hidden fixed inset-0 z-[9700] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="w-full max-w-xs glass rounded-3xl p-6 text-center shadow-2xl border-2 border-amber-300">
+      <div class="text-4xl mb-2 animate-bounce">🎬</div>
+      <h3 id="ad-title" class="text-base font-black text-slate-900">광고 시청 중... 방파제 보강</h3>
+      <p class="text-[11px] font-bold text-slate-500 mt-1">무료 보상 적용까지 잠시만 기다려주세요</p>
+      <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden mt-4">
+        <div id="ad-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all duration-75" style="width:0%;"></div>
+      </div>
+      <div id="ad-pct" class="text-xs font-black text-amber-600 mt-2">0%</div>
+    </div>
+  </div>
+
+  <!-- Relic Set Activation Banner -->
+  <div id="set-banner" class="hidden fixed inset-0 z-[9600] pointer-events-none flex items-center justify-center px-4">
+    <div class="set-pop w-full max-w-sm rounded-3xl p-5 text-center bg-gradient-to-br from-amber-500 via-yellow-400 to-orange-500 text-slate-950 shadow-2xl border-4 border-yellow-100">
+      <div class="text-2xl mb-1">🌟✨🏆✨🌟</div>
+      <div class="text-[11px] font-black tracking-widest uppercase text-amber-950/80">심해 유물 세트 효과 발동!</div>
+      <h3 id="set-banner-title" class="text-xl font-black mt-1">세트 완성!</h3>
+      <p id="set-banner-desc" class="text-xs font-extrabold mt-1.5 bg-white/65 rounded-xl py-2 px-3">효과 적용</p>
+    </div>
+  </div>
+
+  <!-- ==================== TITLE OVERLAY ==================== -->
+  <div id="title-overlay" class="flex flex-col items-center justify-end pb-10 px-5 bg-gradient-to-t from-slate-900/70 via-slate-900/10 to-transparent">
+    <div class="w-full max-w-sm glass rounded-3xl p-6 text-center shadow-2xl">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-600 text-xs font-black mb-2">🏖️ 3D PBR 모바일 해변 디펜스</div>
+      <h1 class="text-3xl font-black text-slate-900 tracking-tight">모래왕국 디펜스</h1>
+      <p class="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed">
+        밀려오는 파도와 크라켄 습격으로부터 모래왕국을 지키세요!<br/>
+        성탑 합체 · 덤프 트럭 · 해안 수비대 · 심해 유물 발굴까지!
+      </p>
+      <div class="mt-4 flex items-center justify-center gap-4 text-xs font-extrabold text-slate-700 bg-slate-100/85 rounded-2xl py-2.5">
+        <span id="title-best">🏆 최고: W0</span>
+        <span class="text-slate-300">|</span>
+        <span id="title-pearls" class="text-purple-600">🦪 진주: 0</span>
+      </div>
+      <div class="mt-5 flex flex-col gap-2.5">
+        <button id="btn-start" type="button" onclick="window.startGameNow()"
+          class="btn-tap w-full py-4 rounded-2xl bg-[#3182F6] text-white text-lg font-black shadow-xl shadow-blue-500/40">
+          🌊 게임 시작
+        </button>
+        <button id="btn-title-lab" type="button"
+          class="btn-tap w-full py-3 rounded-2xl bg-slate-100 text-slate-800 text-sm font-extrabold border border-slate-200">
+          🔬 영구 연구소 (진주 강화)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOP HUD ==================== -->
+  <div id="hud" class="hidden fixed top-0 inset-x-0 z-20 p-2 pointer-events-none">
+    <div class="w-full max-w-md mx-auto flex flex-col gap-1.5 pointer-events-auto">
+      <div class="flex items-center justify-between gap-1">
+        <div class="glass hud-pill rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800">
+          <span id="hud-wave" class="text-blue-600">W1</span>
+          <span class="text-slate-300">|</span>
+          <span id="hud-castles">🏰 1</span>
+          <span class="text-slate-300">|</span>
+          <span id="hud-shells" class="text-amber-600">🐚 500</span>
+          <span class="text-slate-300">|</span>
+          <span id="hud-pearls" class="text-purple-600">🦪 0</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-open-relics" type="button" class="btn-tap hud-pill glass rounded-full px-2.5 py-1.5 text-[11px] font-black text-amber-700 flex items-center gap-1">
+            <span>🏺</span><span>유물</span>
+          </button>
+          <button id="btn-open-castle" type="button" class="btn-tap hud-pill glass rounded-full px-2.5 py-1.5 text-[11px] font-black text-slate-800 flex items-center gap-1">
+            <span>🏰</span><span id="hud-castle-lv">Lv.1</span>
+          </button>
+          <button id="btn-open-lab" type="button" class="btn-tap hud-pill glass rounded-full w-8 h-8 flex items-center justify-center text-xs">🔬</button>
+          <button id="btn-mute" type="button" class="btn-tap hud-pill glass rounded-full w-8 h-8 flex items-center justify-center text-xs">🔊</button>
+        </div>
+      </div>
+
+      <!-- Wave Timer Bar -->
+      <div class="glass rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between text-xs font-extrabold mb-1">
+            <span id="wave-status" class="text-slate-800 truncate">다음 파도: 🌊 W1 파도</span>
+            <span id="wave-timer" class="text-blue-600 ml-2 shrink-0">20초</span>
+          </div>
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div id="wave-bar" class="h-full bg-gradient-to-r from-sky-400 to-blue-600 rounded-full transition-all duration-150" style="width:100%;"></div>
+          </div>
+        </div>
+        <button id="btn-wave-now" type="button" class="btn-tap hud-pill px-2.5 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-black shadow">🌊 즉시 파도</button>
+      </div>
+
+      <!-- Event Banners -->
+      <div id="kraken-banner" class="hidden rounded-2xl px-3 py-1.5 bg-gradient-to-r from-purple-700 via-fuchsia-600 to-rose-600 text-white shadow-lg flex items-center justify-between gap-2 animate-pulse">
+        <span class="text-xs font-black truncate">🐙 크라켄 촉수 습격! 터치해 격퇴하세요!</span>
+        <span id="kraken-timer" class="shrink-0 text-[11px] font-black bg-black/30 px-2 py-0.5 rounded-full">22초</span>
+      </div>
+      <button id="merchant-banner" type="button" class="hidden btn-tap w-full rounded-2xl px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg flex items-center justify-between gap-2">
+        <span class="text-xs font-black truncate">⛵ 떠돌이 상인 도착! 희귀 상품 보기</span>
+        <span id="merchant-timer" class="shrink-0 text-[11px] font-black bg-black/25 px-2 py-0.5 rounded-full">28초</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM TOOLBAR ==================== -->
+  <div id="bottom-bar" class="hidden fixed bottom-0 inset-x-0 z-20 p-2 pointer-events-none">
+    <div class="w-full max-w-md mx-auto pointer-events-auto">
+      <div class="glass rounded-3xl p-1.5 grid grid-cols-6 gap-1 items-stretch">
+        <button data-tool="raise" type="button" class="tool-btn active rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center text-slate-700">
+          <span class="text-lg leading-none">🏔️</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">쌓기</span>
+          <span id="tool-raise-cost" class="tool-sub text-[9px] font-bold text-slate-400 whitespace-nowrap">🐚 4</span>
+        </button>
+        <button data-tool="dig" type="button" class="tool-btn rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center text-slate-700">
+          <span class="text-lg leading-none">⛏️</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">파기</span>
+          <span class="tool-sub text-[9px] font-bold text-slate-400 whitespace-nowrap">무료</span>
+        </button>
+        <button data-tool="fence" type="button" class="tool-btn rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center text-slate-700">
+          <span class="text-lg leading-none">🪵</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">울타리</span>
+          <span class="tool-sub text-[9px] font-bold text-slate-400 whitespace-nowrap">🐚 60</span>
+        </button>
+        <button data-tool="wall" type="button" class="tool-btn rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center text-slate-700">
+          <span class="text-lg leading-none">🧱</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">돌담</span>
+          <span class="tool-sub text-[9px] font-bold text-slate-400 whitespace-nowrap">🐚 160</span>
+        </button>
+        <button data-tool="tower" type="button" class="tool-btn rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center text-slate-700">
+          <span class="text-lg leading-none">🏯</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">성탑</span>
+          <span class="tool-sub text-[9px] font-bold text-slate-400 whitespace-nowrap">🐚 120</span>
+        </button>
+        <button id="btn-breakwater" type="button" class="btn-tap relative rounded-2xl py-2 px-0.5 flex flex-col items-center justify-center bg-amber-50 border border-amber-300 text-amber-900">
+          <span class="absolute -top-1.5 right-0.5 px-1 rounded bg-orange-500 text-white text-[8px] font-black shadow">5턴</span>
+          <span class="text-[10px] font-black text-orange-600 leading-none whitespace-nowrap">🎬 무료 AD</span>
+          <span class="text-[10px] font-black mt-1 whitespace-nowrap">방파제</span>
+          <span id="tool-bw-lv" class="text-[9px] font-extrabold text-amber-700 whitespace-nowrap">Lv.0 (광고)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DEFENSE UPGRADE CARD ==================== -->
+  <div id="modal-defense" class="hidden fixed inset-x-0 bottom-24 z-40 px-3 pointer-events-none">
+    <div class="w-full max-w-md mx-auto glass rounded-3xl p-4 pointer-events-auto shadow-2xl border-2 border-white">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <h3 id="def-title" class="text-base font-black text-slate-900 truncate">🧱 돌담 Lv.1 / 10</h3>
+            <span id="def-hp-txt" class="text-[11px] font-extrabold text-slate-500 shrink-0">180/180</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-1.5">
+            <div id="def-hp-bar" class="h-full bg-emerald-500 rounded-full" style="width:100%;"></div>
+          </div>
+        </div>
+        <button id="btn-def-close" type="button" class="btn-tap w-10 h-10 rounded-2xl bg-slate-200 text-slate-700 font-black">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btn-def-up" type="button" class="btn-tap min-h-[48px] py-2 rounded-2xl bg-blue-600 text-white text-xs font-black shadow flex flex-col items-center justify-center">
+          <span>⬆️ 레벨업</span><span id="def-up-cost" class="text-[10px] text-blue-100">🐚 90</span>
+        </button>
+        <button id="btn-def-rep" type="button" class="btn-tap min-h-[48px] py-2 rounded-2xl bg-emerald-500 text-white text-xs font-black shadow flex flex-col items-center justify-center">
+          <span>🔧 수리</span><span id="def-rep-cost" class="text-[10px] text-emerald-100">🐚 20</span>
+        </button>
+        <button id="btn-def-sell" type="button" class="btn-tap min-h-[48px] py-2 rounded-2xl bg-rose-100 text-rose-700 border border-rose-200 text-xs font-black flex flex-col items-center justify-center">
+          <span>🗑️ 철거</span><span id="def-sell-val" class="text-[10px] text-rose-500">+30🐚</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CASTLE, WORKERS, TRUCKS & SQUAD MODAL ==================== -->
+  <div id="modal-castle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
+    <div class="w-full max-w-md glass rounded-3xl p-4 max-h-[86vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-lg font-black text-slate-900">🏰 본성 관리 · 인부 · 수비대</h2>
+          <p class="text-[11px] font-semibold text-slate-500">본성, 5종 인부, 덤프 트럭, 해안 수비대 화기 진화</p>
+        </div>
+        <button id="btn-close-castle" type="button" class="btn-tap w-9 h-9 rounded-full bg-slate-200 text-slate-700 font-black">✕</button>
+      </div>
+      <div class="overflow-y-auto scroll-thin pr-1 flex flex-col gap-2.5">
+        <div class="rounded-2xl p-3 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between gap-2">
+          <div>
+            <div id="castle-lv-title" class="text-sm font-black text-slate-900">🏰 메인 본성 Lv.1 / 5</div>
+            <div class="text-[11px] font-semibold text-slate-600">웨이브 기본 조개 수입 & 내구도 · 외형 진화</div>
+          </div>
+          <button id="btn-up-castle" type="button" class="btn-tap shrink-0 px-3 py-2 rounded-xl bg-amber-500 text-white text-xs font-black shadow">강화 🐚 180</button>
+        </div>
+        <div id="castle-units-list" class="flex flex-col gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DEEP-SEA RELICS & CODEX MODAL ==================== -->
+  <div id="modal-relics" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/65 backdrop-blur-sm">
+    <div class="w-full max-w-md glass rounded-3xl p-4 max-h-[88vh] flex flex-col border-2 border-amber-300/80">
+      <div class="flex items-center justify-between mb-2.5">
+        <div>
+          <h2 class="text-lg font-black text-slate-900">🏺 심해 유물 발굴 & 세트 도감</h2>
+          <p id="relic-shells" class="text-xs font-extrabold text-amber-600">보유 조개: 🐚 0</p>
+        </div>
+        <button id="btn-close-relics" type="button" class="btn-tap w-9 h-9 rounded-full bg-slate-200 text-slate-700 font-black">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-200/80 p-1 rounded-2xl mb-3">
+        <button id="tab-excavate" type="button" class="relic-tab active btn-tap py-2 rounded-xl text-xs font-black text-slate-700">⛏️ 심해 발굴</button>
+        <button id="tab-codex" type="button" class="relic-tab btn-tap py-2 rounded-xl text-xs font-black text-slate-700">📖 유물 도감 & 세트</button>
+      </div>
+      <div id="panel-excavate" class="overflow-y-auto scroll-thin pr-1 flex flex-col gap-2.5">
+        <div class="rounded-2xl p-3 bg-gradient-to-br from-sky-900 to-indigo-950 text-white border border-sky-400/40">
+          <div class="text-xs font-black text-sky-300">🌊 일반 심해 발굴 (중복 시 자동 레벨업)</div>
+          <div class="grid grid-cols-2 gap-2 mt-2.5">
+            <button id="btn-gacha-1" type="button" class="btn-tap py-2.5 rounded-xl bg-sky-500 text-white text-xs font-black">⛏️ 1회 발굴<br/><span class="text-[10px]">🐚 15,000</span></button>
+            <button id="btn-gacha-10" type="button" class="btn-tap py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-black">✨ 10연속<br/><span class="text-[10px]">🐚 135,000</span></button>
+          </div>
+        </div>
+        <div class="rounded-2xl p-3 bg-gradient-to-br from-purple-950 to-slate-950 text-white border border-amber-400/50">
+          <div class="text-xs font-black text-amber-300">👑 초심해 정밀 발굴 (희귀·전설 확정!)</div>
+          <div class="grid grid-cols-2 gap-2 mt-2.5">
+            <button id="btn-deep-1" type="button" class="btn-tap py-2.5 rounded-xl bg-purple-600 text-white text-xs font-black">💎 정밀 1회<br/><span class="text-[10px]">🐚 60,000</span></button>
+            <button id="btn-deep-10" type="button" class="btn-tap py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-amber-500 text-white text-xs font-black">🌟 정밀 10연속<br/><span class="text-[10px]">🐚 540,000</span></button>
+          </div>
+        </div>
+        <div id="relic-result-box" class="hidden rounded-2xl p-3 bg-slate-100 border border-slate-200">
+          <div class="text-xs font-black text-slate-800 mb-2">🎁 최근 발굴 결과</div>
+          <div id="relic-result-grid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+      <div id="panel-codex" class="hidden overflow-y-auto scroll-thin pr-1 flex flex-col gap-2.5">
+        <div id="relic-codex-list" class="flex flex-col gap-2.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MERCHANT MODAL ==================== -->
+  <div id="modal-merchant" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="w-full max-w-md glass rounded-3xl p-5 max-h-[84vh] flex flex-col border-2 border-amber-300">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-lg font-black text-slate-900">⛵ 떠돌이 상인 상점</h2>
+          <p id="merchant-modal-timer" class="text-xs font-bold text-amber-600">28초 남음</p>
+        </div>
+        <button id="btn-close-merchant" type="button" class="btn-tap w-9 h-9 rounded-full bg-slate-200 text-slate-700 font-black">✕</button>
+      </div>
+      <div id="merchant-list" class="overflow-y-auto scroll-thin flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================== LAB MODAL ==================== -->
+  <div id="modal-lab" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="w-full max-w-md glass rounded-3xl p-5 max-h-[84vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-lg font-black text-slate-900">🔬 영구 연구소 (Lv.1~10)</h2>
+          <p id="lab-pearls" class="text-xs font-extrabold text-purple-600">보유 진주: 0 🦪</p>
+        </div>
+        <button id="btn-close-lab" type="button" class="btn-tap w-9 h-9 rounded-full bg-slate-200 text-slate-700 font-black">✕</button>
+      </div>
+      <div id="lab-list" class="overflow-y-auto scroll-thin flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================== WAVE REWARD MODAL ==================== -->
+  <div id="modal-reward" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="w-full max-w-sm glass rounded-3xl p-6 text-center">
+      <div class="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-black mb-2">✨ 웨이브 방어 성공!</div>
+      <h2 id="reward-title" class="text-2xl font-black text-slate-900">W1 클리어!</h2>
+      <div class="mt-4 grid grid-cols-2 gap-2.5 bg-slate-100 rounded-2xl p-3">
+        <div class="bg-white rounded-xl p-2.5"><div class="text-[11px] font-bold text-slate-500">획득 조개</div><div id="reward-shells" class="text-lg font-black text-amber-600">+120 🐚</div></div>
+        <div class="bg-white rounded-xl p-2.5"><div class="text-[11px] font-bold text-slate-500">획득 진주</div><div id="reward-pearls" class="text-lg font-black text-purple-600">+1 🦪</div></div>
+      </div>
+      <div class="mt-5 flex flex-col gap-2.5">
+        <button id="btn-reward-2x" type="button" class="btn-tap w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black shadow-lg">🎬 광고 보고 2배 받기</button>
+        <button id="btn-reward-1x" type="button" class="btn-tap w-full py-3 rounded-2xl bg-slate-900 text-white text-sm font-extrabold">받기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GAME OVER MODAL ==================== -->
+  <div id="modal-gameover" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+    <div class="w-full max-w-sm glass rounded-3xl p-6 text-center">
+      <div class="text-4xl mb-2">🌊</div>
+      <h2 class="text-2xl font-black text-slate-900">모래왕국이 무너졌습니다</h2>
+      <p id="gameover-info" class="text-xs font-bold text-slate-500 mt-1.5">도달 웨이브: W1</p>
+      <div class="mt-5 flex flex-col gap-2.5">
+        <button id="btn-revive" type="button" class="btn-tap w-full py-3.5 rounded-2xl bg-emerald-500 text-white text-sm font-black shadow">🎬 부활하기 (본성 복구 + 🐚300)</button>
+        <button id="btn-home" type="button" class="btn-tap w-full py-3 rounded-2xl bg-slate-200 text-slate-800 text-sm font-extrabold">타이틀로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+      function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+      // ============================================================
+      // 1. SAFE STORAGE & META PROGRESSION
+      // ============================================================
+      var SAVE_KEY = 'sandcastle_pbr_v11_meta';
+      var meta = {
+        bestWave: 0,
+        pearls: 0,
+        lab: { startShells: 0, wallHp: 0, ground: 0, speed: 0, pearlBonus: 0 },
+        relics: {}
+      };
+
+      function loadMeta() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          var d = JSON.parse(raw);
+          if (d && typeof d === 'object') {
+            meta.bestWave = d.bestWave || 0;
+            meta.pearls = d.pearls || 0;
+            if (d.lab) {
+              for (var k in meta.lab) {
+                if (typeof d.lab[k] === 'number') meta.lab[k] = clamp(d.lab[k], 0, 10);
+              }
+            }
+            if (d.relics && typeof d.relics === 'object') meta.relics = d.relics;
+          }
+        } catch (e) {}
+      }
+
+      function saveMeta() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); } catch (e) {}
+      }
+
+      // ============================================================
+      // 2. PROCEDURAL WEB AUDIO (TROPICAL BGM + WAVE SURF + SFX)
+      // ============================================================
+      var AudioSys = {
+        ctx: null, muted: false, bgmId: null, step: 0, bossMode: false, surfGain: null,
+        init: function () {
+          try {
+            if (!this.ctx) {
+              var AC = window.AudioContext || window.webkitAudioContext;
+              if (AC) this.ctx = new AC();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            if (this.ctx && !this.bgmId) this.startBGM();
+          } catch (e) {}
+        },
+        toggleMute: function () {
+          this.muted = !this.muted;
+          try { if (this.surfGain) this.surfGain.gain.value = this.muted ? 0 : 0.02; } catch (e) {}
+          return this.muted;
+        },
+        tone: function (freq, type, dur, vol, delay) {
+          if (!this.ctx || this.muted) return;
+          try {
+            var t = this.ctx.currentTime + (delay || 0);
+            var o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            o.connect(g); g.connect(this.ctx.destination);
+            o.start(t); o.stop(t + dur + 0.02);
+          } catch (e) {}
+        },
+        noise: function (freq, q, dur, vol, ftype) {
+          if (!this.ctx || this.muted) return;
+          try {
+            var t = this.ctx.currentTime;
+            var len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+            var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            var ch = buf.getChannelData(0);
+            for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+            var src = this.ctx.createBufferSource(); src.buffer = buf;
+            var flt = this.ctx.createBiquadFilter(); flt.type = ftype || 'bandpass';
+            flt.frequency.setValueAtTime(freq || 600, t); flt.Q.setValueAtTime(q || 1.0, t);
+            var g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(vol || 0.08, t + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+            src.start(t); src.stop(t + dur + 0.02);
+          } catch (e) {}
+        },
+        startBGM: function () {
+          var self = this;
+          try {
+            var len = this.ctx.sampleRate * 3;
+            var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            var d = buf.getChannelData(0), last = 0;
+            for (var i = 0; i < len; i++) { last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03; d[i] = last * 2.5; }
+            var src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+            var flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 340;
+            var g = this.ctx.createGain(); g.gain.value = this.muted ? 0 : 0.02;
+            src.connect(flt); flt.connect(g); g.connect(this.ctx.destination); src.start();
+            this.surfGain = g;
+          } catch (e) {}
+          var chords = [
+            [261.63, 329.63, 392.00, 493.88],
+            [220.00, 261.63, 329.63, 392.00],
+            [174.61, 220.00, 261.63, 329.63],
+            [196.00, 246.94, 293.66, 329.63]
+          ];
+          var boss = [146.83, 174.61, 164.81, 130.81, 146.83, 196.00, 174.61, 164.81];
+          this.bgmId = setInterval(function () {
+            if (!self.ctx || self.muted || self.ctx.state !== 'running') return;
+            var s = self.step++;
+            if (self.bossMode) {
+              var bn = boss[s % boss.length];
+              self.tone(bn, 'sawtooth', 0.22, 0.024);
+              if (s % 2 === 0) self.tone(bn * 0.5, 'triangle', 0.26, 0.036);
+            } else {
+              var c = chords[Math.floor(s / 4) % 4];
+              self.tone(c[s % 4] * 2, 'triangle', 0.28, 0.017);
+              if (s % 4 === 0) self.tone(c[0], 'sine', 0.95, 0.014);
+            }
+          }, 340);
+        },
+        playWaveSurf: function (power) {
+          if (!this.ctx || this.muted) return;
+          try {
+            var t = this.ctx.currentTime, dur = 2.6;
+            var len = Math.floor(this.ctx.sampleRate * dur);
+            var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            var ch = buf.getChannelData(0);
+            for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+            var src = this.ctx.createBufferSource(); src.buffer = buf;
+            var flt = this.ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.Q.value = 0.8;
+            flt.frequency.setValueAtTime(180, t);
+            flt.frequency.exponentialRampToValueAtTime(940, t + 1.15);
+            flt.frequency.exponentialRampToValueAtTime(210, t + dur);
+            var g = this.ctx.createGain();
+            var peak = Math.min(0.18, 0.075 + (power || 1) * 0.045);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.exponentialRampToValueAtTime(peak, t + 1.05);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+            src.start(t); src.stop(t + dur + 0.05);
+            this.tone(62, 'sine', 0.55, peak * 0.72, 0.95);
+          } catch (e) {}
+        },
+        click: function () { this.tone(680, 'sine', 0.055, 0.06); },
+        tool: function () { this.tone(520, 'triangle', 0.07, 0.06); this.tone(760, 'sine', 0.06, 0.05, 0.04); },
+        popup: function () { this.tone(440, 'sine', 0.08, 0.055); this.tone(660, 'sine', 0.09, 0.055, 0.04); },
+        close: function () { this.tone(520, 'sine', 0.07, 0.05); this.tone(360, 'sine', 0.08, 0.045, 0.04); },
+        upgrade: function () { this.tone(523, 'triangle', 0.11, 0.075); this.tone(659, 'triangle', 0.11, 0.075, 0.06); this.tone(784, 'triangle', 0.16, 0.08, 0.12); },
+        merge: function () { this.tone(587, 'triangle', 0.12, 0.08); this.tone(880, 'sine', 0.18, 0.085, 0.06); this.tone(1174, 'triangle', 0.22, 0.08, 0.12); },
+        error: function () { this.tone(150, 'sawtooth', 0.11, 0.06); this.tone(115, 'triangle', 0.12, 0.055, 0.05); },
+        sand: function () { this.noise(920, 1.4, 0.08, 0.045, 'bandpass'); },
+        wood: function () { this.tone(210, 'triangle', 0.08, 0.08); this.noise(420, 1.2, 0.06, 0.045, 'lowpass'); },
+        stone: function () { this.tone(115, 'sine', 0.13, 0.10); this.noise(280, 1.0, 0.10, 0.07, 'lowpass'); },
+        fanfare: function () { [523, 659, 784, 1046].forEach(function (f, i) { AudioSys.tone(f, 'triangle', 0.28, 0.08, i * 0.07); }); },
+        horn: function () { this.tone(196, 'sawtooth', 0.42, 0.06); this.tone(247, 'triangle', 0.45, 0.06, 0.18); },
+        roar: function () { this.tone(70, 'sawtooth', 0.6, 0.11); this.noise(210, 1.1, 0.55, 0.11, 'lowpass'); },
+        gun: function (tier) {
+          if (tier === 0) { this.noise(1800, 2.0, 0.05, 0.08, 'bandpass'); this.tone(320, 'triangle', 0.045, 0.06); }
+          else if (tier === 1) { this.noise(2500, 1.4, 0.12, 0.12, 'highpass'); this.tone(160, 'sawtooth', 0.10, 0.09); }
+          else if (tier === 2) { this.noise(1500, 1.8, 0.04, 0.065, 'bandpass'); this.tone(220, 'square', 0.03, 0.045); }
+          else { this.tone(58, 'sine', 0.38, 0.16); this.noise(280, 0.85, 0.40, 0.16, 'lowpass'); }
+        }
+      };
+
+      // ============================================================
+      // 3. CONSTANTS, RELICS, SQUAD & BALANCED TABLES
+      // ============================================================
+      var GRID_X = 84, GRID_Z = 126, TERRAIN_W = 18.0, TERRAIN_D = 34.0;
+      var MAX_SAND_H = 3.6, MAIN_CASTLE_Z = -13.0, SAFE_Z = -6.2, GOLD_Z = -1.2, BW_Z = 7.4;
+      var OCEAN_W_SEG = 64, OCEAN_D_SEG = 48;
+      var COST = { fence: 60, wall: 160, tower: 120 };
+
+      var RELIC_SETS = {
+        pirate: { name: '해적왕의 유산', icon: '🏴‍☠️', b2: '웨이브 조개 보상 +25%', b3: '크라켄·상인 보상 2배 & 웨이브 조개 +60%' },
+        poseidon: { name: '포세이돈의 권능', icon: '🔱', b2: '모든 파도 위력 -15%', b3: '모든 파도 위력 -32% & 방벽 피해 -25%' },
+        golden: { name: '황금 모래왕국', icon: '👑', b2: '성탑 합체 시 25% 확률 2단계 점프!', b3: '합체 2단계 점프 + 매 웨이브 진주 +2🦪' },
+        atlantis: { name: '아틀란티스 공학', icon: '⚙️', b2: '인부·트럭·수비대 속도 +25%', b3: '덤프 트럭 방벽 자동 수리 + 수비대 화력 +60%' }
+      };
+
+      var RELICS = [
+        { id: 'p1', set: 'pirate', rarity: 'R', icon: '🧭', name: '황금 나침반', desc: '웨이브 조개 +8%/Lv' },
+        { id: 'p2', set: 'pirate', rarity: 'SR', icon: '🗡️', name: '선장의 커틀러스', desc: '수비대 화력 +15%/Lv' },
+        { id: 'p3', set: 'pirate', rarity: 'SSR', icon: '👑', name: '해적왕의 왕관', desc: '전체 보상 +18%/Lv' },
+        { id: 's1', set: 'poseidon', rarity: 'R', icon: '🐚', name: '심해 소라피리', desc: '파도 침식 -5%/Lv' },
+        { id: 's2', set: 'poseidon', rarity: 'SR', icon: '⚓', name: '포세이돈의 닻', desc: '방벽 최대 HP +15%/Lv' },
+        { id: 's3', set: 'poseidon', rarity: 'SSR', icon: '🔱', name: '삼지창 파편', desc: '파도 위력 -8%/Lv' },
+        { id: 'g1', set: 'golden', rarity: 'R', icon: '⏳', name: '황금 모래시계', desc: '준비 시간 +1.5초/Lv' },
+        { id: 'g2', set: 'golden', rarity: 'SR', icon: '🏺', name: '태양의 성배', desc: '성탑 보상 +15%/Lv' },
+        { id: 'g3', set: 'golden', rarity: 'SSR', icon: '💎', name: '왕국의 심장석', desc: '진주 획득 +1/Lv' },
+        { id: 'a1', set: 'atlantis', rarity: 'R', icon: '⚙️', name: '태엽 톱니바퀴', desc: '트럭 작업속도 +12%/Lv' },
+        { id: 'a2', set: 'atlantis', rarity: 'SR', icon: '🔋', name: '오리할콘 코어', desc: '방벽 수리효율 +20%/Lv' },
+        { id: 'a3', set: 'atlantis', rarity: 'SSR', icon: '🛰️', name: '아틀란티스 동력로', desc: '수비대 연사 +20%/Lv' }
+      ];
+
+      var WEAPONS = [
+        { tier: 0, icon: '🔫', name: '권총', dmg: 14, cd: 1.05, range: 17, splash: 0, cost: 0 },
+        { tier: 1, icon: '🎯', name: '저격총', dmg: 46, cd: 1.45, range: 26, splash: 0, cost: 35000 },
+        { tier: 2, icon: '🔥', name: '기관총', dmg: 22, cd: 0.24, range: 22, splash: 0, cost: 150000 },
+        { tier: 3, icon: '💣', name: '해안 대포', dmg: 155, cd: 1.75, range: 28, splash: 4.4, cost: 500000 }
+      ];
+
+      var WORKER_DEFS = [
+        { key: 'shoveler', icon: '⛏️', name: '모래 삽질 인부', desc: '본성 앞 모래 방벽 자동 보강', baseCost: 140 },
+        { key: 'mason', icon: '🔨', name: '석공 수리공', desc: '손상된 울타리·돌담 자동 수리', baseCost: 200 },
+        { key: 'gatherer', icon: '🧺', name: '조개 채집가', desc: '해변을 돌며 조개 자동 채집', baseCost: 160 },
+        { key: 'hunter', icon: '🏹', name: '갈매기 사냥꾼', desc: '갈매기·크라켄 촉수 원거리 사격', baseCost: 240 },
+        { key: 'architect', icon: '📐', name: '왕국 건축가', desc: '모든 방벽 내구도 강화 오라', baseCost: 320 }
+      ];
+
+      var LAB_DEFS = [
+        { key: 'startShells', icon: '🐚', name: '초기 자금 지원', desc: '시작 조개 +120/Lv', base: 2 },
+        { key: 'wallHp', icon: '🧱', name: '방벽 합금화', desc: '모든 방벽 HP +15%/Lv', base: 2 },
+        { key: 'ground', icon: '⛰️', name: '모래 결속력', desc: '파도 모래 침식 -6%/Lv', base: 3 },
+        { key: 'speed', icon: '⚡', name: '인부 훈련소', desc: '인부·트럭 속도 +12%/Lv', base: 3 },
+        { key: 'pearlBonus', icon: '🦪', name: '진주 양식장', desc: '웨이브 진주 +1/2Lv', base: 4 }
+      ];
+
+      function getSetCounts() {
+        var c = { pirate: 0, poseidon: 0, golden: 0, atlantis: 0 };
+        RELICS.forEach(function (r) { if ((meta.relics[r.id] || 0) > 0) c[r.set]++; });
+        return c;
+      }
+
+      // ============================================================
+      // 4. GAME STATE
+      // ============================================================
+      var gameState = {
+        started: false, phase: 'title', wave: 1, shells: 500,
+        castleLv: 1, bwLv: 0, bwTurns: 0,
+        tool: 'raise', prepTimer: 20, maxPrep: 20,
+        waveT: 0, wavePeak: false, wavePower: 1,
+        workers: { shoveler: 0, mason: 0, gatherer: 0, hunter: 0, architect: 0 },
+        truckCount: 0, truckLv: 1,
+        squadCount: 0, weaponTier: 0, ammoLv: 1,
+        shieldTurns: 0, calmTurns: 0,
+        pendingReward: { shells: 0, pearls: 0 },
+        selectedDef: null, defOpenAt: 0,
+        adBusy: false
+      };
+
+      // ============================================================
+      // 5. THREE.JS GLOBALS & UTILITIES
+      // ============================================================
+      var scene = null, camera = null, renderer = null, raycaster = null, ptrNDC = null, clock = null;
+      var sandGeo = null, sandMesh = null, heights = null, baseHeights = null, wetness = null, blurW = null, terrainDirty = true;
+      var oceanGeo = null, oceanMesh = null, foamMesh1 = null, foamMesh2 = null;
+      var bwGroup = null, bwFoamMeshes = [];
+      var safeLineGeo = null, goldLineGeo = null;
+      var castles = [], defenses = [], workerUnits = [], trucks = [], guards = [], projs = [], gulls = [], fishes = [], palms = [], clouds = [];
+      var merchant = { active: false, mesh: null, timer: 0, items: [] };
+      var kraken = { active: false, tentacles: [], timer: 0 };
+      var dragTower = null, isSculpting = false, sculptAccum = 0;
+
+      function idxG(ix, iz) { return iz * (GRID_X + 1) + ix; }
+
+      function hash2(x, y) {
+        var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function smoothNoise(u, v, period) {
+        var x = u * period, y = v * period;
+        var ix = Math.floor(x), iy = Math.floor(y);
+        var fx = x - ix, fy = y - iy;
+        var sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+        var sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+        var x0 = ((ix % period) + period) % period, x1 = (x0 + 1) % period;
+        var y0 = ((iy % period) + period) % period, y1 = (y0 + 1) % period;
+        var n00 = hash2(x0, y0), n10 = hash2(x1, y0);
+        var n01 = hash2(x0, y1), n11 = hash2(x1, y1);
+        return (n00 + (n10 - n00) * sx) * (1 - sy) + (n01 + (n11 - n01) * sx) * sy;
+      }
+
+      function enableShadow(obj, cast, recv) {
+        if (!obj) return;
+        obj.traverse(function (ch) {
+          if (ch.isMesh) {
+            if (cast !== false) ch.castShadow = true;
+            if (recv !== false) ch.receiveShadow = true;
+          }
+        });
+      }
+
+      // ============================================================
+      // 6. SILKY 1024x1024 FBM SAND TEXTURE & 84x126 PBR TERRAIN
+      // ============================================================
+      function makeSilkySandTextures(maxAniso) {
+        var small = 256, big = 1024;
+        var sdc = document.createElement('canvas'); sdc.width = sdc.height = small;
+        var sbc = document.createElement('canvas'); sbc.width = sbc.height = small;
+        var sdCtx = sdc.getContext('2d'), sbCtx = sbc.getContext('2d');
+        var dImg = sdCtx.createImageData(small, small);
+        var bImg = sbCtx.createImageData(small, small);
+
+        for (var y = 0; y < small; y++) {
+          for (var x = 0; x < small; x++) {
+            var u = x / small, v = y / small;
+            // 5-octave smoothstep FBM + subtle wind-blown ripples
+            var f1 = smoothNoise(u, v, 3);
+            var f2 = smoothNoise(u + 0.17, v + 0.37, 6);
+            var f3 = smoothNoise(u + 0.53, v + 0.11, 12);
+            var f4 = smoothNoise(u + 0.29, v + 0.71, 24);
+            var f5 = smoothNoise(u + 0.61, v + 0.43, 48);
+            var ripple = 0.5 + 0.5 * Math.sin((v * 18 + f1 * 1.4 + f2 * 0.6) * Math.PI * 2);
+            var val = clamp(f1 * 0.36 + f2 * 0.24 + f3 * 0.14 + f4 * 0.08 + f5 * 0.04 + ripple * 0.14, 0, 1);
+
+            var idx = (y * small + x) * 4;
+            dImg.data[idx]     = Math.round(227 + (val - 0.5) * 18);
+            dImg.data[idx + 1] = Math.round(196 + (val - 0.5) * 16);
+            dImg.data[idx + 2] = Math.round(142 + (val - 0.5) * 14);
+            dImg.data[idx + 3] = 255;
+
+            var bv = Math.round(val * 255);
+            bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bv;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+        sdCtx.putImageData(dImg, 0, 0);
+        sbCtx.putImageData(bImg, 0, 0);
+
+        var dc = document.createElement('canvas'); dc.width = dc.height = big;
+        var bc = document.createElement('canvas'); bc.width = bc.height = big;
+        var dCtx = dc.getContext('2d'), bCtx = bc.getContext('2d');
+        dCtx.imageSmoothingEnabled = true; dCtx.imageSmoothingQuality = 'high';
+        bCtx.imageSmoothingEnabled = true; bCtx.imageSmoothingQuality = 'high';
+        dCtx.drawImage(sdc, 0, 0, big, big);
+        bCtx.drawImage(sbc, 0, 0, big, big);
+
+        // Subtle warm mica glints
+        dCtx.fillStyle = 'rgba(255, 248, 226, 0.20)';
+        for (var i = 0; i < 420; i++) {
+          var sx = hash2(i, 1.7) * big, sy = hash2(i, 8.3) * big;
+          dCtx.beginPath(); dCtx.arc(sx, sy, 1.1, 0, Math.PI * 2); dCtx.fill();
+        }
+
+        var dt = new THREE.CanvasTexture(dc), bt = new THREE.CanvasTexture(bc);
+        dt.encoding = THREE.sRGBEncoding;
+        dt.wrapS = dt.wrapT = bt.wrapS = bt.wrapT = THREE.RepeatWrapping;
+        dt.repeat.set(2.5, 4.5); bt.repeat.set(2.5, 4.5);
+        dt.minFilter = bt.minFilter = THREE.LinearMipmapLinearFilter;
+        dt.magFilter = bt.magFilter = THREE.LinearFilter;
+        dt.anisotropy = bt.anisotropy = Math.min(16, maxAniso || 8);
+        return { diff: dt, bump: bt };
+      }
+
+      function makeSkyDome() {
+        var c = document.createElement('canvas'); c.width = 32; c.height = 256;
+        var ctx = c.getContext('2d');
+        var g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0.00, '#0284c7');
+        g.addColorStop(0.32, '#38bdf8');
+        g.addColorStop(0.56, '#bae6fd');
+        g.addColorStop(0.75, '#fef3c7');
+        g.addColorStop(1.00, '#fde68a');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 256);
+        var tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        var dome = new THREE.Mesh(
+          new THREE.SphereGeometry(94, 24, 16),
+          new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
+        );
+        scene.add(dome);
+      }
+
+      function baseBeachH(z) {
+        if (z < -6.2) return 1.35 + (-6.2 - z) * 0.025;
+        if (z < 2.0) return 1.35 - (z + 6.2) * 0.085;
+        return Math.max(-1.4, 0.65 - (z - 2.0) * 0.16);
+      }
+
+      function getHeightAt(x, z) {
+        if (!heights) return 1.0;
+        var fx = clamp((x + TERRAIN_W * 0.5) / TERRAIN_W, 0, 1) * GRID_X;
+        var fz = clamp((z + TERRAIN_D * 0.5) / TERRAIN_D, 0, 1) * GRID_Z;
+        var ix = Math.min(GRID_X - 1, Math.floor(fx)), iz = Math.min(GRID_Z - 1, Math.floor(fz));
+        var tx = fx - ix, tz = fz - iz;
+        var h00 = heights[idxG(ix, iz)], h10 = heights[idxG(ix + 1, iz)];
+        var h01 = heights[idxG(ix, iz + 1)], h11 = heights[idxG(ix + 1, iz + 1)];
+        return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+      }
+
+      function resetTerrain() {
+        var n = (GRID_X + 1) * (GRID_Z + 1);
+        heights = new Float32Array(n);
+        baseHeights = new Float32Array(n);
+        wetness = new Float32Array(n);
+        blurW = new Float32Array(n);
+        for (var iz = 0; iz <= GRID_Z; iz++) {
+          var z = (iz / GRID_Z - 0.5) * TERRAIN_D;
+          var bh = baseBeachH(z);
+          for (var ix = 0; ix <= GRID_X; ix++) {
+            var id = idxG(ix, iz);
+            heights[id] = bh;
+            baseHeights[id] = bh;
+            wetness[id] = z > 3.6 ? clamp((z - 3.6) / 5.2, 0, 1) : 0;
+          }
+        }
+        terrainDirty = true;
+        updateTerrainMesh();
+      }
+
+      function flattenAllSand() {
+        if (!heights || !baseHeights) return;
+        for (var i = 0; i < heights.length; i++) {
+          if (heights[i] < baseHeights[i]) heights[i] = baseHeights[i];
+        }
+        terrainDirty = true;
+      }
+
+      function updateTerrainMesh() {
+        if (!sandGeo || !terrainDirty) return;
+        terrainDirty = false;
+        var pos = sandGeo.attributes.position, col = sandGeo.attributes.color;
+        var stride = GRID_X + 1;
+
+        for (var iz = 0; iz <= GRID_Z; iz++) {
+          var z0 = Math.max(0, iz - 1), z2 = Math.min(GRID_Z, iz + 1);
+          for (var ix = 0; ix <= GRID_X; ix++) {
+            var x0 = Math.max(0, ix - 1), x2 = Math.min(GRID_X, ix + 1);
+            var id = iz * stride + ix;
+            var wSum =
+              wetness[z0 * stride + x0] + wetness[z0 * stride + ix] + wetness[z0 * stride + x2] +
+              wetness[iz * stride + x0] + wetness[id] + wetness[iz * stride + x2] +
+              wetness[z2 * stride + x0] + wetness[z2 * stride + ix] + wetness[z2 * stride + x2];
+            blurW[id] = wSum / 9;
+          }
+        }
+
+        // Rich golden-beige dry sand (#e3c48e) -> wet caramel (#a67c46) in linear PBR space
+        for (var i = 0; i < heights.length; i++) {
+          var h = heights[i], w = clamp(blurW[i], 0, 1);
+          pos.setY(i, h);
+          var r = 0.89 + (0.58 - 0.89) * w;
+          var g = 0.77 + (0.43 - 0.77) * w;
+          var b = 0.56 + (0.26 - 0.56) * w;
+          var lift = clamp((h - 1.35) * 0.03, -0.04, 0.05);
+          col.setXYZ(i, clamp(r + lift, 0, 1), clamp(g + lift * 0.85, 0, 1), clamp(b + lift * 0.65, 0, 1));
+        }
+        pos.needsUpdate = true;
+        col.needsUpdate = true;
+        sandGeo.computeVertexNormals();
+        syncAllStructuresToTerrain();
+      }
+
+      function sculptSand(wx, wz, delta, radius) {
+        var r2 = radius * radius;
+        var minIx = Math.max(0, Math.floor(((wx - radius + TERRAIN_W * 0.5) / TERRAIN_W) * GRID_X));
+        var maxIx = Math.min(GRID_X, Math.ceil(((wx + radius + TERRAIN_W * 0.5) / TERRAIN_W) * GRID_X));
+        var minIz = Math.max(0, Math.floor(((wz - radius + TERRAIN_D * 0.5) / TERRAIN_D) * GRID_Z));
+        var maxIz = Math.min(GRID_Z, Math.ceil(((wz + radius + TERRAIN_D * 0.5) / TERRAIN_D) * GRID_Z));
+        var changed = false;
+        for (var iz = minIz; iz <= maxIz; iz++) {
+          var z = (iz / GRID_Z - 0.5) * TERRAIN_D;
+          for (var ix = minIx; ix <= maxIx; ix++) {
+            var x = (ix / GRID_X - 0.5) * TERRAIN_W;
+            var d2 = (x - wx) * (x - wx) + (z - wz) * (z - wz);
+            if (d2 < r2) {
+              var fall = Math.cos((Math.sqrt(d2) / radius) * Math.PI * 0.5);
+              var id = idxG(ix, iz);
+              var nh = clamp(heights[id] + delta * fall * fall, -1.2, MAX_SAND_H);
+              if (Math.abs(nh - heights[id]) > 0.001) {
+                heights[id] = nh;
+                if (delta > 0) wetness[id] = Math.max(0, wetness[id] - 0.14 * fall);
+                changed = true;
+              }
+            }
+          }
+        }
+        if (changed) terrainDirty = true;
+        return changed;
+      }
+
+      function getSculptCost(h) {
+        var base = 4 + Math.floor(gameState.wave * 0.65);
+        var hMult = 1 + Math.max(0, h - 1.2) * 0.9;
+        return Math.max(2, Math.round(base * hMult));
+      }
+
+      function syncAllStructuresToTerrain() {
+        castles.forEach(function (c) {
+          if (c.mesh) c.mesh.position.y = getHeightAt(c.x, c.z) - 0.03;
+        });
+        defenses.forEach(function (d) {
+          if (d.mesh) d.mesh.position.y = getHeightAt(d.x, d.z) - 0.03;
+        });
+        [
+          { geo: safeLineGeo, z: SAFE_Z },
+          { geo: goldLineGeo, z: GOLD_Z }
+        ].forEach(function (item) {
+          if (!item.geo) return;
+          var p = item.geo.attributes.position;
+          for (var i = 0; i < p.count; i++) {
+            var vx = p.getX(i), vz = item.z + p.getZ(i);
+            p.setY(i, getHeightAt(vx, vz) + 0.05);
+          }
+          p.needsUpdate = true;
+        });
+      }
+
+      // ============================================================
+      // 7. CRYSTAL PBR OCEAN, LACY SURF FOAM & LEFT/RIGHT BREAKWATERS
+      // ============================================================
+      function makeFoamTexture() {
+        var c = document.createElement('canvas'); c.width = 512; c.height = 128;
+        var ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 512, 128);
+        var g = ctx.createLinearGradient(0, 0, 0, 128);
+        g.addColorStop(0.00, 'rgba(255,255,255,0)');
+        g.addColorStop(0.32, 'rgba(240,253,255,0.52)');
+        g.addColorStop(0.54, 'rgba(255,255,255,0.92)');
+        g.addColorStop(0.78, 'rgba(224,242,254,0.28)');
+        g.addColorStop(1.00, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(0, 128);
+        for (var x = 0; x <= 512; x += 8) {
+          var waveY = 24 + Math.sin(x * 0.045) * 12 + Math.cos(x * 0.11) * 6;
+          ctx.lineTo(x, waveY);
+        }
+        ctx.lineTo(512, 128);
+        ctx.closePath();
+        ctx.fill();
+
+        for (var i = 0; i < 110; i++) {
+          var bx = hash2(i, 2.3) * 512;
+          var by = 32 + hash2(i, 5.7) * 62;
+          var br = 2 + hash2(i, 9.1) * 6.5;
+          ctx.fillStyle = 'rgba(255,255,255,' + (0.24 + hash2(i, 1.4) * 0.48).toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+        var tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.repeat.set(3, 1);
+        return tex;
+      }
+
+      function buildOcean() {
+        oceanGeo = new THREE.PlaneGeometry(42, 28, OCEAN_W_SEG, OCEAN_D_SEG);
+        oceanGeo.rotateX(-Math.PI / 2);
+
+        var pos = oceanGeo.attributes.position;
+        var cols = new Float32Array(pos.count * 3);
+        var cShallow = new THREE.Color(0x40e8dc);
+        var cMid = new THREE.Color(0x12afc2);
+        var cDeep = new THREE.Color(0x09568a);
+        var tmp = new THREE.Color();
+
+        for (var i = 0; i < pos.count; i++) {
+          var oz = pos.getZ(i);
+          var t = clamp((oz + 14) / 28, 0, 1);
+          if (t < 0.35) tmp.copy(cShallow).lerp(cMid, t / 0.35);
+          else tmp.copy(cMid).lerp(cDeep, (t - 0.35) / 0.65);
+          cols[i * 3] = tmp.r; cols[i * 3 + 1] = tmp.g; cols[i * 3 + 2] = tmp.b;
+        }
+        oceanGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+
+        var oMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.14,
+          metalness: 0.16,
+          transparent: true,
+          opacity: 0.88
+        });
+        oceanMesh = new THREE.Mesh(oceanGeo, oMat);
+        oceanMesh.position.set(0, 0.22, 16.0);
+        oceanMesh.receiveShadow = false;
+        oceanMesh.castShadow = false;
+        scene.add(oceanMesh);
+
+        var foamTex = makeFoamTexture();
+        var fMat1 = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.82, depthWrite: false });
+        var fMat2 = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.45, depthWrite: false });
+        var fGeo1 = new THREE.PlaneGeometry(18.6, 1.35, 56, 2); fGeo1.rotateX(-Math.PI / 2);
+        var fGeo2 = new THREE.PlaneGeometry(18.6, 1.85, 56, 2); fGeo2.rotateX(-Math.PI / 2);
+        foamMesh1 = new THREE.Mesh(fGeo1, fMat1);
+        foamMesh2 = new THREE.Mesh(fGeo2, fMat2);
+        foamMesh1.renderOrder = 2;
+        foamMesh2.renderOrder = 1;
+        scene.add(foamMesh1, foamMesh2);
+      }
+
+      function buildDecorAndZones() {
+        function makeZoneRibbon(z, hexColor) {
+          var c = document.createElement('canvas'); c.width = 256; c.height = 16;
+          var ctx = c.getContext('2d');
+          ctx.clearRect(0, 0, 256, 16);
+          ctx.fillStyle = hexColor;
+          for (var x = 8; x < 256; x += 32) ctx.fillRect(x, 3, 18, 10);
+          var tex = new THREE.CanvasTexture(c);
+          tex.encoding = THREE.sRGBEncoding;
+          tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(8, 1);
+          var geo = new THREE.PlaneGeometry(17.4, 0.22, 64, 1);
+          geo.rotateX(-Math.PI / 2);
+          var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.78, depthWrite: false }));
+          mesh.position.set(0, 0, z);
+          scene.add(mesh);
+          return geo;
+        }
+        safeLineGeo = makeZoneRibbon(SAFE_Z, '#38bdf8');
+        goldLineGeo = makeZoneRibbon(GOLD_Z, '#facc15');
+        syncAllStructuresToTerrain();
+
+        var rockMat1 = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, metalness: 0.06 });
+        var rockMat2 = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.90, metalness: 0.08 });
+        var trunkMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.90, metalness: 0.02 });
+        var leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65, metalness: 0.04 });
+        var leafLightMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.60, metalness: 0.04 });
+        var cocoMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85, metalness: 0.02 });
+
+        [-1, 1].forEach(function (side) {
+          for (var i = 0; i < 6; i++) {
+            var rx = side * (8.55 + (i % 2) * 0.28), rz = -15.0 + i * 4.1;
+            var rCluster = new THREE.Group();
+            var r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.64, 1), rockMat1);
+            r1.scale.set(1.25, 0.62, 1.05);
+            var r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.40, 1), rockMat2);
+            r2.position.set(-side * 0.42, -0.08, 0.32); r2.scale.set(1.1, 0.55, 0.95);
+            rCluster.add(r1, r2);
+            rCluster.position.set(rx, getHeightAt(rx, rz) + 0.06, rz);
+            enableShadow(rCluster, true, true);
+            scene.add(rCluster);
+
+            if (i % 2 === 0 && rz < 1.5) {
+              var palm = new THREE.Group();
+              var segY = 0, segX = 0;
+              for (var seg = 0; seg < 4; seg++) {
+                var rTop = 0.14 - seg * 0.016, rBot = 0.16 - seg * 0.016;
+                var tr = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.72, 8), trunkMat);
+                tr.position.set(segX, segY + 0.34, 0);
+                tr.rotation.z = -side * (0.06 + seg * 0.055);
+                palm.add(tr);
+                segX += -side * (0.05 + seg * 0.045);
+                segY += 0.66;
+              }
+              var crown = new THREE.Group();
+              crown.position.set(segX, segY + 0.06, 0);
+              for (var co = 0; co < 3; co++) {
+                var ca = (co / 3) * Math.PI * 2;
+                var nut = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), cocoMat);
+                nut.position.set(Math.cos(ca) * 0.16, -0.08, Math.sin(ca) * 0.16);
+                crown.add(nut);
+              }
+              for (var l = 0; l < 7; l++) {
+                var a = (l / 7) * Math.PI * 2;
+                var frond = new THREE.Group();
+                frond.rotation.y = a;
+                var lf1 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.38, 5), l % 2 === 0 ? leafMat : leafLightMat);
+                lf1.scale.set(1.0, 1.0, 0.32);
+                lf1.rotation.z = -1.18;
+                lf1.position.set(0.62, 0.12, 0);
+                frond.add(lf1);
+                crown.add(frond);
+              }
+              palm.add(crown);
+              palm.position.set(rx, getHeightAt(rx, rz), rz);
+              enableShadow(palm, true, true);
+              scene.add(palm);
+              palms.push({ crown: crown, phase: i * 1.3 + side });
+            }
+          }
+        });
+
+        // Seashells & starfish scattered on the sand
+        var starMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 });
+        var shellMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
+        for (var s = 0; s < 10; s++) {
+          var sx = (hash2(s, 3.1) - 0.5) * 14.5, sz = -10.0 + hash2(s, 7.4) * 12.0;
+          var prop = new THREE.Mesh(
+            s % 2 === 0 ? new THREE.OctahedronGeometry(0.12, 0) : new THREE.SphereGeometry(0.10, 6, 6),
+            s % 2 === 0 ? starMat : shellMat
+          );
+          prop.scale.set(1.2, 0.45, 1.2);
+          prop.position.set(sx, getHeightAt(sx, sz) + 0.03, sz);
+          scene.add(prop);
+        }
+
+        // Tropical fish & seabed coral
+        var fishCols = [0xf97316, 0xfacc15, 0xec4899, 0x38bdf8];
+        for (var f = 0; f < 6; f++) {
+          var fg = new THREE.Group();
+          var fb = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.44, 6), new THREE.MeshStandardMaterial({ color: fishCols[f % fishCols.length], roughness: 0.4 }));
+          fb.rotation.z = -Math.PI / 2;
+          fg.add(fb);
+          var fz = 8.4 + (f % 3) * 1.4;
+          fg.position.set((Math.random() - 0.5) * 14, 0.08, fz);
+          scene.add(fg);
+          fishes.push({ mesh: fg, dir: f % 2 === 0 ? 1 : -1, spd: 1.0 + Math.random() * 0.8, baseZ: fz });
+        }
+
+        // Soft 3D cumulus clouds
+        var clMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true, opacity: 0.88 });
+        for (var cl = 0; cl < 4; cl++) {
+          var cg = new THREE.Group();
+          var p1 = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 10), clMat);
+          var p2 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 10, 10), clMat); p2.position.set(1.1, -0.2, 0.2);
+          var p3 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 10, 10), clMat); p3.position.set(-1.1, -0.2, -0.1);
+          cg.add(p1, p2, p3);
+          cg.position.set(-22 + cl * 15, 16 + (cl % 2) * 2.5, -26 - (cl % 2) * 5);
+          scene.add(cg);
+          clouds.push({ mesh: cg, spd: 0.45 + cl * 0.12 });
+        }
+      }
+
+      // Breakwater grows INWARD from LEFT (-9.8) and RIGHT (+9.8) edges
+      function getBreakwaterInnerX(lv) {
+        return Math.max(0.8, 8.2 - lv * 1.23);
+      }
+
+      function isCoveredByBreakwater(x) {
+        if (gameState.bwLv <= 0 || gameState.bwTurns <= 0) return false;
+        var innerX = getBreakwaterInnerX(gameState.bwLv);
+        return Math.abs(x) >= innerX - 0.35;
+      }
+
+      function makeTetrapod(mat) {
+        var g = new THREE.Group();
+        var legGeo = new THREE.CylinderGeometry(0.08, 0.13, 0.42, 6);
+        var dirs = [[0, 1, 0], [0.94, -0.33, 0], [-0.47, -0.33, 0.81], [-0.47, -0.33, -0.81]];
+        dirs.forEach(function (d) {
+          var leg = new THREE.Mesh(legGeo, mat);
+          var v = new THREE.Vector3(d[0], d[1], d[2]).normalize();
+          leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+          leg.position.copy(v).multiplyScalar(0.16);
+          g.add(leg);
+        });
+        return g;
+      }
+
+      function rebuildBreakwaters() {
+        if (bwGroup) { scene.remove(bwGroup); bwGroup = null; bwFoamMeshes = []; }
+        if (gameState.bwLv <= 0) return;
+        bwGroup = new THREE.Group();
+        bwFoamMeshes = [];
+
+        var lv = gameState.bwLv;
+        var outerX = 9.8;
+        var innerX = getBreakwaterInnerX(lv);
+        var armLen = Math.max(1.2, outerX - innerX);
+        var crestH = 0.64 + lv * 0.07;
+
+        var stoneDark = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.90, metalness: 0.08 });
+        var stoneMid = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, metalness: 0.08 });
+        var stoneWear = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82, metalness: 0.06 });
+        var tetraMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.84, metalness: 0.05 });
+        var foamTex = makeFoamTexture();
+
+        [-1, 1].forEach(function (side) {
+          var cx = side * (innerX + armLen * 0.5);
+
+          var core = new THREE.Mesh(new THREE.BoxGeometry(armLen, 1.8 + lv * 0.07, 1.25), stoneDark);
+          core.position.set(cx, crestH - 0.94, BW_Z);
+          bwGroup.add(core);
+
+          var deck = new THREE.Mesh(new THREE.BoxGeometry(armLen - 0.15, 0.18, 0.84), stoneWear);
+          deck.position.set(cx, crestH, BW_Z);
+          bwGroup.add(deck);
+
+          var segs = Math.max(4, Math.floor(armLen * 1.65));
+          for (var i = 0; i <= segs; i++) {
+            var frac = i / segs;
+            var bx = side * (outerX - frac * armLen);
+            var tipTaper = frac > 0.85 ? 0.84 : 1.0;
+
+            var b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46 * tipTaper, 1), i % 2 === 0 ? stoneMid : stoneDark);
+            b1.scale.set(1.2, 0.78, 1.05);
+            b1.position.set(bx, 0.18 * tipTaper, BW_Z + 0.56 + (i % 2) * 0.1);
+            b1.rotation.set(i * 0.7, i * 1.1, 0);
+            bwGroup.add(b1);
+
+            var b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36 * tipTaper, 1), stoneDark);
+            b2.scale.set(1.1, 0.65, 0.95);
+            b2.position.set(bx, 0.12, BW_Z - 0.54);
+            b2.rotation.set(i * 0.5, i * 0.9, 0.2);
+            bwGroup.add(b2);
+
+            if (i % 2 === 0) {
+              var tetra = makeTetrapod(tetraMat);
+              tetra.position.set(bx, 0.36, BW_Z + 0.86);
+              tetra.rotation.set(0.35, i * 0.95, 0.25);
+              bwGroup.add(tetra);
+            }
+          }
+
+          var tipX = side * (innerX + 0.25);
+          var post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.58, 8), stoneMid);
+          post.position.set(tipX, crestH + 0.32, BW_Z);
+          var beaconColor = side < 0 ? 0xef4444 : 0x22c55e;
+          var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: beaconColor }));
+          lamp.position.set(tipX, crestH + 0.68, BW_Z);
+          bwGroup.add(post, lamp);
+
+          var fGeo = new THREE.PlaneGeometry(armLen + 0.6, 1.15, 16, 1);
+          fGeo.rotateX(-Math.PI / 2);
+          var fMesh = new THREE.Mesh(
+            fGeo,
+            new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.58, depthWrite: false })
+          );
+          fMesh.position.set(cx, 0.28, BW_Z + 0.72);
+          fMesh.renderOrder = 2;
+          bwGroup.add(fMesh);
+          bwFoamMeshes.push(fMesh);
+        });
+
+        enableShadow(bwGroup, true, true);
+        bwFoamMeshes.forEach(function (fm) { fm.castShadow = false; fm.receiveShadow = false; });
+        scene.add(bwGroup);
+      }
+
+      // ============================================================
+      // 8. SCULPTED PBR CASTLES, TOWERS & DEFENSES (AXIS-ALIGNED)
+      // ============================================================
+      function buildMainCastleMesh(lv) {
+        var g = new THREE.Group();
+        var tier = clamp(lv, 1, 5);
+        var sandMat = new THREE.MeshStandardMaterial({ color: 0xe3c088, roughness: 0.85, metalness: 0.02 });
+        var trimMat = new THREE.MeshStandardMaterial({ color: tier >= 4 ? 0xf59e0b : 0xd4a361, roughness: 0.45, metalness: tier >= 4 ? 0.45 : 0.08 });
+        var roofMat = new THREE.MeshStandardMaterial({ color: tier >= 4 ? 0xdc2626 : (tier >= 2 ? 0x2563eb : 0x0284c7), roughness: 0.55, metalness: 0.08 });
+        var gateMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
+        var ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.7 });
+
+        var keepH = 1.75 + tier * 0.24;
+        var keep = new THREE.Mesh(new THREE.BoxGeometry(2.65, keepH, 2.05), sandMat);
+        keep.position.y = keepH * 0.5;
+        g.add(keep);
+
+        // Arched wooden gate with iron straps
+        var gate = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.14), gateMat);
+        gate.position.set(0, 0.46, 1.02);
+        var arch = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.14, 12), gateMat);
+        arch.rotation.x = Math.PI / 2; arch.position.set(0, 0.92, 1.02);
+        var strap = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.16), ironMat);
+        strap.position.set(0, 0.56, 1.02);
+        g.add(gate, arch, strap);
+
+        // Crenellated battlements
+        for (var bx = -1.12; bx <= 1.13; bx += 0.56) {
+          var merl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), trimMat);
+          merl.position.set(bx, keepH + 0.14, 0.92);
+          g.add(merl);
+        }
+
+        // 4 corner towers with conical roofs & gold rings
+        [[-1.28, 0.92], [1.28, 0.92], [-1.28, -0.92], [1.28, -0.92]].forEach(function (pos) {
+          var th = 2.05 + tier * 0.30;
+          var tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, th, 12), sandMat);
+          tMesh.position.set(pos[0], th * 0.5, pos[1]);
+          var ring = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.05, 8, 16), trimMat);
+          ring.rotation.x = Math.PI / 2; ring.position.set(pos[0], th - 0.04, pos[1]);
+          var roof = new THREE.Mesh(new THREE.ConeGeometry(0.49, 0.76, 12), roofMat);
+          roof.position.set(pos[0], th + 0.38, pos[1]);
+          g.add(tMesh, ring, roof);
+        });
+
+        // Central spire + fluttering golden flag
+        var spireH = 2.65 + tier * 0.38;
+        var spire = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.64, spireH, 14), trimMat);
+        spire.position.y = spireH * 0.5;
+        var sRoof = new THREE.Mesh(new THREE.ConeGeometry(0.66, 0.92, 14), roofMat);
+        sRoof.position.y = spireH + 0.46;
+        var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.98, 6), new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.5, roughness: 0.3 }));
+        pole.position.y = spireH + 1.24;
+        var flag = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.32, 0.04), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }));
+        flag.position.set(0.32, spireH + 1.52, 0);
+        g.add(spire, sRoof, pole, flag);
+
+        enableShadow(g, true, true);
+        g.rotation.set(0, 0, 0);
+        return g;
+      }
+
+      function spawnMainCastle() {
+        var old = castles.find(function (c) { return c.isMain; });
+        if (old && old.mesh) scene.remove(old.mesh);
+        castles = castles.filter(function (c) { return !c.isMain; });
+        var mesh = buildMainCastleMesh(gameState.castleLv);
+        mesh.position.set(0, getHeightAt(0, MAIN_CASTLE_Z) - 0.03, MAIN_CASTLE_Z);
+        scene.add(mesh);
+        var maxHp = 240 + (gameState.castleLv - 1) * 120;
+        castles.unshift({ isMain: true, lv: gameState.castleLv, x: 0, z: MAIN_CASTLE_Z, hp: maxHp, maxHp: maxHp, mesh: mesh });
+      }
+
+      function buildTowerMesh(lv) {
+        var g = new THREE.Group();
+        var scale = 0.88 + Math.min(lv, 10) * 0.075;
+        var colors = [0x38bdf8, 0x22c55e, 0xf59e0b, 0xec4899, 0x8b5cf6, 0xef4444, 0x14b8a6, 0xf97316, 0xeab308, 0xf43f5e];
+        var roofCol = colors[(lv - 1) % colors.length];
+        var base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 1.25, 12), new THREE.MeshStandardMaterial({ color: 0xe3c088, roughness: 0.85 }));
+        base.position.y = 0.62;
+        var win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.12), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
+        win.position.set(0, 0.72, 0.48);
+        var roof = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.74, 12), new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.5, metalness: 0.1 }));
+        roof.position.y = 1.62;
+        g.add(base, win, roof);
+        if (lv >= 3) {
+          var ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 8, 16), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 }));
+          ring.rotation.x = Math.PI / 2; ring.position.y = 1.24;
+          g.add(ring);
+        }
+        if (lv >= 5) {
+          var flag = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.04), new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 }));
+          flag.position.set(0.24, 2.10, 0);
+          g.add(flag);
+        }
+        g.scale.set(scale, scale, scale);
+        enableShadow(g, true, true);
+        return g;
+      }
+
+      function getDefMaxHp(type, lv) {
+        var base = type === 'fence' ? 95 : 220;
+        var mult = 1 + (lv - 1) * 0.42 + meta.lab.wallHp * 0.15 + (meta.relics.s2 || 0) * 0.15 + gameState.workers.architect * 0.12;
+        return Math.round(base * mult);
+      }
+
+      function buildDefenseMesh(type, lv) {
+        var g = new THREE.Group();
+        if (type === 'fence') {
+          var wMat = new THREE.MeshStandardMaterial({ color: lv >= 5 ? 0x92400e : 0xb45309, roughness: 0.88 });
+          var ropeMat = new THREE.MeshStandardMaterial({ color: 0xe7d3a7, roughness: 0.9 });
+          var rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 1.96, 8), wMat);
+          rail1.rotation.z = Math.PI / 2; rail1.position.y = 0.62;
+          var rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 1.96, 8), wMat);
+          rail2.rotation.z = Math.PI / 2; rail2.position.y = 0.30;
+          g.add(rail1, rail2);
+          [-0.78, -0.26, 0.26, 0.78].forEach(function (px) {
+            var pH = 0.88 + lv * 0.04;
+            var p = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, pH, 8), wMat);
+            p.position.set(px, pH * 0.5, 0);
+            var tip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.16, 8), wMat);
+            tip.position.set(px, pH + 0.08, 0);
+            var rope = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 10), ropeMat);
+            rope.rotation.x = Math.PI / 2; rope.position.set(px, 0.62, 0);
+            g.add(p, tip, rope);
+          });
+        } else {
+          var stMat = new THREE.MeshStandardMaterial({ color: lv >= 6 ? 0x475569 : 0x64748b, roughness: 0.85, metalness: 0.08 });
+          var stLight = new THREE.MeshStandardMaterial({ color: lv >= 6 ? 0x64748b : 0x94a3b8, roughness: 0.80, metalness: 0.06 });
+          var wH = 0.94 + lv * 0.06;
+          var body = new THREE.Mesh(new THREE.BoxGeometry(1.94, wH, 0.68), stMat);
+          body.position.y = wH * 0.5; g.add(body);
+          for (var sx = -0.68; sx <= 0.69; sx += 0.45) {
+            var cap = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.16, 0.76), stLight);
+            cap.position.set(sx, wH + 0.08, 0); g.add(cap);
+          }
+        }
+        enableShadow(g, true, true);
+        var hit = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.3, 2.0), new THREE.MeshBasicMaterial({ visible: false }));
+        hit.position.y = 0.95; hit.castShadow = false; hit.receiveShadow = false; g.add(hit);
+        g.rotation.set(0, 0, 0);
+        return g;
+      }
+
+      // ============================================================
+      // 9. WORKERS, DUMP TRUCKS & COASTAL GUARDS
+      // ============================================================
+      function buildHumanMesh(shirtColor, hatColor) {
+        var g = new THREE.Group();
+        var body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.46, 8), new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.75 }));
+        body.position.y = 0.36;
+        var head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.7 }));
+        head.position.y = 0.72;
+        var hat = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.10, 8), new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.6 }));
+        hat.position.y = 0.86;
+        g.add(body, head, hat);
+        enableShadow(g, true, false);
+        return g;
+      }
+
+      function buildTruckMesh() {
+        var g = new THREE.Group();
+        var cab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.52), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.2 }));
+        cab.position.set(0, 0.42, 0.42);
+        var bed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.36, 0.85), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5, metalness: 0.15 }));
+        bed.position.set(0, 0.40, -0.22);
+        var sandLoad = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.25, 6), new THREE.MeshStandardMaterial({ color: 0xe3c48e, roughness: 0.9 }));
+        sandLoad.position.set(0, 0.65, -0.22);
+        g.add(cab, bed, sandLoad);
+        var wMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+        [[-0.36, 0.35], [0.36, 0.35], [-0.36, -0.35], [0.36, -0.35]].forEach(function (wp) {
+          var wh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 8), wMat);
+          wh.rotation.z = Math.PI / 2; wh.position.set(wp[0], 0.16, wp[1]);
+          g.add(wh);
+        });
+        enableShadow(g, true, false);
+        return { group: g, bed: bed };
+      }
+
+      function syncWorkersAndUnits() {
+        workerUnits.forEach(function (u) { scene.remove(u.mesh); }); workerUnits = [];
+        var colors = { shoveler: 0x3b82f6, mason: 0x64748b, gatherer: 0x10b981, hunter: 0xef4444, architect: 0x8b5cf6 };
+        WORKER_DEFS.forEach(function (wd) {
+          var cnt = Math.min(3, gameState.workers[wd.key] || 0);
+          for (var i = 0; i < cnt; i++) {
+            var m = buildHumanMesh(colors[wd.key], 0xfef08a);
+            var wx = (Math.random() - 0.5) * 10, wz = -9.5 + Math.random() * 6;
+            m.position.set(wx, getHeightAt(wx, wz), wz);
+            scene.add(m);
+            workerUnits.push({ type: wd.key, mesh: m, x: wx, z: wz, tx: wx, tz: wz, cd: 1 + Math.random() * 2 });
+          }
+        });
+
+        while (trucks.length < gameState.truckCount) {
+          var tm = buildTruckMesh();
+          var tx = (trucks.length - 4.5) * 1.35;
+          tm.group.position.set(tx, getHeightAt(tx, -11.2), -11.2);
+          scene.add(tm.group);
+          trucks.push({ mesh: tm.group, bed: tm.bed, x: tx, z: -11.2, tx: tx, tz: -11.2, cd: 1.0 });
+        }
+
+        while (guards.length < gameState.squadCount) {
+          var gm = buildHumanMesh(0x1d4ed8, 0x0f172a);
+          var gx = -6.5 + (guards.length % 10) * 1.45, gz = -9.8;
+          gm.position.set(gx, getHeightAt(gx, gz), gz);
+          scene.add(gm);
+          guards.push({ mesh: gm, x: gx, z: gz, cd: 0.4, stun: 0 });
+        }
+      }
+
+      function spawnProjectile(sx, sy, sz, tx, ty, tz, color, dmg, splash, onHit) {
+        var mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(splash > 0 ? 0.22 : 0.10, 6, 6),
+          new THREE.MeshBasicMaterial({ color: color })
+        );
+        mesh.position.set(sx, sy, sz);
+        scene.add(mesh);
+        projs.push({ mesh: mesh, sx: sx, sy: sy, sz: sz, tx: tx, ty: ty, tz: tz, t: 0, dur: 0.28, dmg: dmg, splash: splash, onHit: onHit });
+      }
+
+      // ============================================================
+      // 10. SIMULATED FREE 2-SECOND AD SYSTEM
+      // ============================================================
+      function playSimulatedAd(titleText, onComplete) {
+        if (gameState.adBusy) return;
+        gameState.adBusy = true;
+        $('ad-title').textContent = titleText;
+        $('ad-bar').style.width = '0%';
+        $('ad-pct').textContent = '0%';
+        $('modal-ad').classList.remove('hidden');
+        AudioSys.popup();
+
+        var start = performance.now();
+        var dur = 2000;
+        var timer = setInterval(function () {
+          var pct = clamp((performance.now() - start) / dur, 0, 1);
+          var ip = Math.round(pct * 100);
+          $('ad-bar').style.width = ip + '%';
+          $('ad-pct').textContent = ip + '%';
+          if (pct >= 1) {
+            clearInterval(timer);
+            $('modal-ad').classList.add('hidden');
+            gameState.adBusy = false;
+            if (onComplete) onComplete();
+          }
+        }, 40);
+      }
+
+      // ============================================================
+      // 11. WAVE BLOCKING, WAVE IMPACT & REWARD LOOP
+      // ============================================================
+      function getBlockedWaveLimitZ(x) {
+        var limitZ = -18.0;
+        if (isCoveredByBreakwater(x)) limitZ = Math.max(limitZ, BW_Z - 0.5);
+        for (var i = 0; i < defenses.length; i++) {
+          var d = defenses[i];
+          if (d.hp > 0 && Math.abs(d.x - x) <= 1.25) limitZ = Math.max(limitZ, d.z + 0.35);
+        }
+        return limitZ;
+      }
+
+      function startWave(early) {
+        if (gameState.phase !== 'prep') return;
+        if (early) {
+          var bonus = Math.max(5, Math.round(gameState.prepTimer * 2));
+          gameState.shells += bonus;
+          spawnFloatText(0, 3.0, -5, '⚡ 조기 파도 +' + bonus + '🐚', '#38bdf8');
+        }
+        gameState.phase = 'wave';
+        gameState.waveT = 0;
+        gameState.wavePeak = false;
+        var sets = getSetCounts();
+        var isBoss = (gameState.wave % 5 === 0);
+        AudioSys.bossMode = isBoss;
+
+        var rawP = (0.85 + gameState.wave * 0.14) * (isBoss ? 1.42 : 1.0);
+        var damp = 1 - Math.min(0.65, (meta.relics.s3 || 0) * 0.08 + (sets.poseidon >= 3 ? 0.32 : (sets.poseidon >= 2 ? 0.15 : 0)));
+        if (gameState.calmTurns > 0) { damp *= 0.5; gameState.calmTurns--; }
+        gameState.wavePower = Math.max(0.45, rawP * damp);
+
+        AudioSys.playWaveSurf(gameState.wavePower);
+        if (isBoss) {
+          $('canvas-wrap').classList.add('shake');
+          setTimeout(function () { $('canvas-wrap').classList.remove('shake'); }, 400);
+          showToast('🚨 W' + gameState.wave + ' 보스 쓰나미 습격!');
+        }
+        updateHUD();
+      }
+
+      function applyWaveImpact() {
+        var sets = getSetCounts();
+        var shieldOn = gameState.shieldTurns > 0;
+        if (shieldOn) gameState.shieldTurns--;
+
+        var reachZ = clamp(5.5 - gameState.wavePower * 4.2, -14.5, 4.0);
+        var wallDmgBase = Math.round(28 * gameState.wavePower * (sets.poseidon >= 3 ? 0.75 : 1.0));
+        var erodeBase = 0.24 * gameState.wavePower * Math.max(0.3, 1 - meta.lab.ground * 0.06 - (meta.relics.s1 || 0) * 0.05);
+
+        for (var i = defenses.length - 1; i >= 0; i--) {
+          var d = defenses[i];
+          var blockedByBw = isCoveredByBreakwater(d.x);
+          if (d.z >= reachZ && !shieldOn) {
+            var dmg = blockedByBw ? Math.round(wallDmgBase * 0.22) : wallDmgBase;
+            d.hp -= dmg;
+            if (d.hp <= 0) {
+              scene.remove(d.mesh);
+              if (gameState.selectedDef === d) closeDefModal();
+              defenses.splice(i, 1);
+            }
+          }
+        }
+
+        for (var iz = 0; iz <= GRID_Z; iz++) {
+          var z = (iz / GRID_Z - 0.5) * TERRAIN_D;
+          if (z < reachZ) continue;
+          for (var ix = 0; ix <= GRID_X; ix++) {
+            var x = (ix / GRID_X - 0.5) * TERRAIN_W;
+            var limitZ = getBlockedWaveLimitZ(x);
+            if (z < limitZ) continue;
+            var id = idxG(ix, iz);
+            wetness[id] = clamp(wetness[id] + 0.45, 0, 1);
+            heights[id] = Math.max(-1.2, heights[id] - erodeBase * (0.4 + Math.random() * 0.4));
+          }
+        }
+        terrainDirty = true;
+
+        for (var c = castles.length - 1; c >= 0; c--) {
+          var cs = castles[c];
+          var lim = getBlockedWaveLimitZ(cs.x);
+          if (cs.z < lim) continue;
+          if (cs.z >= reachZ && getHeightAt(cs.x, cs.z) < 0.75 + gameState.wavePower * 0.22) {
+            if (cs.isMain) {
+              cs.hp -= Math.round(45 * gameState.wavePower);
+              if (cs.hp <= 0) { triggerGameOver(); return; }
+            } else {
+              scene.remove(cs.mesh);
+              castles.splice(c, 1);
+              spawnFloatText(cs.x, 2.2, cs.z, '💥 성탑 붕괴!', '#ef4444');
+            }
+          }
+        }
+      }
+
+      function finishWave() {
+        AudioSys.bossMode = false;
+        if (gameState.bwLv > 0) {
+          gameState.bwTurns--;
+          if (gameState.bwTurns === 1) showToast('⚠️ 방파제가 1턴 뒤 유실됩니다!');
+          else if (gameState.bwTurns <= 0) {
+            gameState.bwLv = 0; gameState.bwTurns = 0;
+            rebuildBreakwaters();
+            showToast('🌊 5턴이 지나 방파제가 유실되었습니다!');
+          }
+        }
+
+        var sets = getSetCounts();
+        var baseShell = 95 + gameState.wave * 32 + (gameState.castleLv - 1) * 55;
+        var towerShell = 0, towerPearl = 0;
+        castles.forEach(function (c) {
+          if (!c.isMain) {
+            var mult = (c.z > SAFE_Z ? 1.65 : 1.0) * (1 + (meta.relics.g2 || 0) * 0.15);
+            towerShell += Math.round(35 * Math.pow(1.78, c.lv - 1) * mult);
+            if (c.lv >= 3) towerPearl += (c.lv - 2);
+          }
+        });
+        var relicMult = 1 + (meta.relics.p1 || 0) * 0.08 + (meta.relics.p3 || 0) * 0.18 + (sets.pirate >= 3 ? 0.60 : (sets.pirate >= 2 ? 0.25 : 0));
+        var totalShells = Math.round((baseShell + towerShell) * relicMult);
+        var totalPearls = 1 + Math.floor(gameState.wave / 5) + Math.floor(meta.lab.pearlBonus / 2) + (meta.relics.g3 || 0) + (sets.golden >= 3 ? 2 : 0) + towerPearl;
+
+        gameState.pendingReward = { shells: totalShells, pearls: totalPearls };
+        $('reward-title').textContent = 'W' + gameState.wave + ' 클리어!';
+        $('reward-shells').textContent = '+' + totalShells.toLocaleString() + ' 🐚';
+        $('reward-pearls').textContent = '+' + totalPearls.toLocaleString() + ' 🦪';
+        $('modal-reward').classList.remove('hidden');
+        gameState.phase = 'reward';
+        AudioSys.fanfare();
+      }
+
+      function claimReward(mult) {
+        var r = gameState.pendingReward;
+        gameState.shells += r.shells * mult;
+        meta.pearls += r.pearls * mult;
+        if (gameState.wave > meta.bestWave) meta.bestWave = gameState.wave;
+        saveMeta();
+
+        $('modal-reward').classList.add('hidden');
+        gameState.wave++;
+        gameState.maxPrep = 20 + Math.round((meta.relics.g1 || 0) * 1.5);
+        gameState.prepTimer = gameState.maxPrep;
+        gameState.phase = 'prep';
+
+        if (gameState.wave === 4 || (gameState.wave > 4 && gameState.wave % 4 === 0)) spawnMerchant();
+        if (gameState.wave === 5 || (gameState.wave >= 3 && Math.random() < 0.35)) spawnKraken();
+        if (gameState.wave >= 2 && Math.random() < 0.55) spawnSeagull();
+
+        updateHUD();
+      }
+
+      function triggerGameOver() {
+        gameState.phase = 'gameover';
+        AudioSys.bossMode = false;
+        $('gameover-info').textContent = '도달 웨이브: W' + gameState.wave;
+        $('modal-gameover').classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 12. DYNAMIC SEA EVENTS (MERCHANT, KRAKEN, SEAGULLS)
+      // ============================================================
+      function spawnMerchant() {
+        if (merchant.active) return;
+        var g = new THREE.Group();
+        var hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 1.3), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 }));
+        hull.position.y = 0.35;
+        var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
+        mast.position.y = 1.4;
+        var sail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 0.08), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+        sail.position.set(0, 1.55, 0.12);
+        var lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+        lantern.position.set(1.1, 1.0, 0);
+        g.add(hull, mast, sail, lantern);
+        g.position.set(-14, 0.3, 9.6);
+        enableShadow(g, true, false);
+        scene.add(g);
+
+        var w = gameState.wave;
+        merchant.active = true;
+        merchant.mesh = g;
+        merchant.timer = 28;
+        merchant.items = [
+          { id: 'pearls', icon: '🦪', name: '심해 진주 꾸러미 (+5🦪)', cost: Math.max(5000, w * 800), bought: false },
+          { id: 'shield', icon: '🛡️', name: '포세이돈 수호막 (1턴 방벽 무적)', cost: Math.max(1200, w * 280), bought: false },
+          { id: 'bless', icon: '⚡', name: '황금 합체 축복 (랜덤 성탑 +1Lv)', cost: Math.max(2500, w * 450), bought: false },
+          { id: 'calm', icon: '🌊', name: '잔잔한 바다의 피리 (파도 -50% + 평탄화)', cost: Math.max(1500, w * 300), bought: false }
+        ];
+        $('merchant-banner').classList.remove('hidden');
+        AudioSys.horn();
+        showToast('⛵ 떠돌이 보물 상인이 정박했습니다!');
+      }
+
+      function despawnMerchant() {
+        if (merchant.mesh) { scene.remove(merchant.mesh); merchant.mesh = null; }
+        merchant.active = false;
+        $('merchant-banner').classList.add('hidden');
+        $('modal-merchant').classList.add('hidden');
+      }
+
+      function spawnKraken() {
+        if (kraken.active) return;
+        kraken.active = true;
+        kraken.timer = 22;
+        kraken.tentacles = [];
+        var cnt = Math.min(5, 2 + Math.floor(gameState.wave / 5));
+        var hpBase = 75 + gameState.wave * 24;
+        for (var i = 0; i < cnt; i++) {
+          var g = new THREE.Group();
+          var tMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.4, metalness: 0.1 });
+          var seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.4, 8), tMat); seg1.position.y = 0.7;
+          var seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.2, 8), tMat); seg2.position.set(0, 1.85, -0.2); seg2.rotation.x = -0.35;
+          var tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.35 })); tip.position.set(0, 2.55, -0.5); tip.rotation.x = -0.6;
+          g.add(seg1, seg2, tip);
+          var kx = (i - (cnt - 1) * 0.5) * 3.1;
+          var kz = 5.4 + (i % 2) * 1.1;
+          g.position.set(kx, 0.1, kz);
+          enableShadow(g, true, false);
+          scene.add(g);
+          kraken.tentacles.push({ mesh: g, x: kx, z: kz, hp: hpBase, maxHp: hpBase, atkCd: 3.5 + i * 0.6, phase: i * 1.2 });
+        }
+        $('kraken-banner').classList.remove('hidden');
+        AudioSys.roar();
+        showToast('🐙 크라켄 촉수 습격! 터치하거나 수비대로 격퇴하세요!');
+      }
+
+      function hitTentacle(tk, dmg) {
+        tk.hp -= dmg;
+        spawnFloatText(tk.x, 2.6, tk.z, '-' + Math.round(dmg), '#f43f5e');
+        if (tk.hp <= 0) {
+          scene.remove(tk.mesh);
+          kraken.tentacles = kraken.tentacles.filter(function (x) { return x !== tk; });
+          if (kraken.tentacles.length === 0) {
+            kraken.active = false;
+            $('kraken-banner').classList.add('hidden');
+            var sets = getSetCounts();
+            var mult = sets.pirate >= 3 ? 2 : 1;
+            var sh = (350 + gameState.wave * 110) * mult;
+            var pr = 2 * mult;
+            gameState.shells += sh; meta.pearls += pr; saveMeta();
+            AudioSys.fanfare();
+            showToast('🐙 크라켄 격퇴! +' + sh.toLocaleString() + '🐚 +' + pr + '🦪');
+            updateHUD();
+          }
+        }
+      }
+
+      function spawnSeagull() {
+        var g = new THREE.Group();
+        var body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 6), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }));
+        body.rotation.x = Math.PI / 2;
+        var wL = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }));
+        wL.position.set(-0.38, 0.05, 0);
+        var wR = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }));
+        wR.position.set(0.38, 0.05, 0);
+        g.add(body, wL, wR);
+        g.position.set((Math.random() - 0.5) * 14, 4.2, 10);
+        scene.add(g);
+        gulls.push({ mesh: g, wL: wL, wR: wR, hp: 25 + gameState.wave * 6, vx: (Math.random() - 0.5) * 2.2, vz: -2.6 });
+      }
+
+      // ============================================================
+      // 13. AI UPDATE (WORKERS, TRUCKS, GUARDS, EVENTS)
+      // ============================================================
+      function updateUnits(dt) {
+        var sets = getSetCounts();
+        var spdMult = 1 + meta.lab.speed * 0.12 + (sets.atlantis >= 2 ? 0.25 : 0);
+        var retreating = (gameState.phase === 'wave' || (gameState.phase === 'prep' && gameState.prepTimer <= 4.0));
+
+        workerUnits.forEach(function (w, idx) {
+          if (retreating) { w.tx = ((idx % 5) - 2) * 1.4; w.tz = -11.4; }
+          else { w.cd -= dt * spdMult; }
+          var dx = w.tx - w.x, dz = w.tz - w.z, dist = Math.hypot(dx, dz);
+          if (dist > 0.25) {
+            w.x += (dx / dist) * 2.6 * spdMult * dt;
+            w.z += (dz / dist) * 2.6 * spdMult * dt;
+          } else if (!retreating && w.cd <= 0) {
+            w.cd = 2.6;
+            if (w.type === 'shoveler') {
+              sculptSand(w.x, w.z, 0.16, 1.2);
+              w.tx = (Math.random() - 0.5) * 11; w.tz = -7.5 + Math.random() * 5;
+            } else if (w.type === 'mason') {
+              var dmgDef = defenses.find(function (d) { return d.hp < d.maxHp; });
+              if (dmgDef) {
+                dmgDef.hp = Math.min(dmgDef.maxHp, dmgDef.hp + 20 * (1 + (meta.relics.a2 || 0) * 0.2));
+                w.tx = dmgDef.x; w.tz = dmgDef.z - 0.8;
+              }
+            } else if (w.type === 'gatherer') {
+              var gain = 12 + gameState.wave * 4;
+              gameState.shells += gain;
+              spawnFloatText(w.x, 1.8, w.z, '+' + gain + '🐚', '#f59e0b');
+              w.tx = (Math.random() - 0.5) * 12; w.tz = -8.5 + Math.random() * 7;
+            } else if (w.type === 'hunter') {
+              if (kraken.active && kraken.tentacles.length > 0) {
+                var tk = kraken.tentacles[0];
+                spawnProjectile(w.x, 1.2, w.z, tk.x, 1.5, tk.z, 0xfef08a, 16 + gameState.workers.hunter * 6, 0, function () { hitTentacle(tk, 16 + gameState.workers.hunter * 6); });
+              } else if (gulls.length > 0) {
+                var gl = gulls[0];
+                spawnProjectile(w.x, 1.2, w.z, gl.mesh.position.x, gl.mesh.position.y, gl.mesh.position.z, 0xfef08a, 30, 0, function () { gl.hp -= 30; });
+              }
+            }
+          }
+          w.mesh.position.set(w.x, getHeightAt(w.x, w.z), w.z);
+        });
+
+        var truckSpd = (2.8 + gameState.truckLv * 0.35) * spdMult * (1 + (meta.relics.a1 || 0) * 0.12);
+        var truckRad = 1.6 + gameState.truckLv * 0.36;
+        trucks.forEach(function (tr, idx) {
+          if (retreating) { tr.tx = (idx - 4.5) * 1.35; tr.tz = -11.5; }
+          else {
+            tr.cd -= dt;
+            var dx = tr.tx - tr.x, dz = tr.tz - tr.z, dist = Math.hypot(dx, dz);
+            if (dist > 0.35) {
+              tr.x += (dx / dist) * truckSpd * dt;
+              tr.z += (dz / dist) * truckSpd * dt;
+              tr.mesh.rotation.y = Math.atan2(dx, dz);
+              tr.bed.rotation.x = 0;
+            } else if (tr.cd <= 0) {
+              tr.cd = Math.max(0.7, 2.1 - gameState.truckLv * 0.12);
+              var bestX = tr.x, bestZ = tr.z, maxDiff = 0.08;
+              for (var s = 0; s < 14; s++) {
+                var sx = (Math.random() - 0.5) * 14, sz = -6.0 + Math.random() * 9.5;
+                var diff = baseBeachH(sz) - getHeightAt(sx, sz);
+                if (diff > maxDiff) { maxDiff = diff; bestX = sx; bestZ = sz; }
+              }
+              if (maxDiff > 0.08) {
+                var cost = getSculptCost(getHeightAt(tr.x, tr.z));
+                if (gameState.shells >= cost) {
+                  gameState.shells -= cost;
+                  sculptSand(tr.x, tr.z, Math.min(0.32, maxDiff), truckRad);
+                  tr.bed.rotation.x = -0.45;
+                  if (sets.atlantis >= 3) {
+                    defenses.forEach(function (d) {
+                      if (Math.hypot(d.x - tr.x, d.z - tr.z) < truckRad + 1.5) d.hp = Math.min(d.maxHp, d.hp + 25);
+                    });
+                  }
+                }
+                tr.tx = bestX; tr.tz = bestZ;
+              } else {
+                tr.tx = (Math.random() - 0.5) * 11; tr.tz = -5.5 + Math.random() * 5.0;
+              }
+            }
+          }
+          tr.mesh.position.set(tr.x, getHeightAt(tr.x, tr.z), tr.z);
+        });
+
+        var wp = WEAPONS[gameState.weaponTier];
+        var dmgMult = (1 + (gameState.ammoLv - 1) * 0.35 + (meta.relics.p2 || 0) * 0.15) * (sets.atlantis >= 3 ? 1.6 : 1.0);
+        var rofMult = spdMult * (1 + (meta.relics.a3 || 0) * 0.2);
+        guards.forEach(function (gd) {
+          if (gd.stun > 0) { gd.stun -= dt; gd.mesh.rotation.z = 0.4; return; }
+          gd.mesh.rotation.z = 0;
+          gd.cd -= dt * rofMult;
+          if (gd.cd <= 0) {
+            if (kraken.active && kraken.tentacles.length > 0) {
+              var tk = kraken.tentacles[0];
+              gd.cd = wp.cd;
+              AudioSys.gun(wp.tier);
+              var finalDmg = wp.dmg * dmgMult;
+              spawnProjectile(gd.x, 1.3, gd.z, tk.x, 1.6, tk.z, wp.tier === 3 ? 0xf97316 : 0x38bdf8, finalDmg, wp.splash, function () {
+                if (wp.splash > 0) {
+                  kraken.tentacles.slice().forEach(function (t2) {
+                    if (Math.hypot(t2.x - tk.x, t2.z - tk.z) <= wp.splash) hitTentacle(t2, finalDmg);
+                  });
+                } else {
+                  hitTentacle(tk, finalDmg);
+                }
+              });
+            } else if (gulls.length > 0) {
+              var gl = gulls[0];
+              gd.cd = wp.cd;
+              AudioSys.gun(wp.tier);
+              spawnProjectile(gd.x, 1.3, gd.z, gl.mesh.position.x, gl.mesh.position.y, gl.mesh.position.z, 0x38bdf8, wp.dmg * dmgMult, 0, function () { gl.hp -= wp.dmg * dmgMult; });
+            }
+          }
+        });
+
+        for (var p = projs.length - 1; p >= 0; p--) {
+          var pr = projs[p];
+          pr.t += dt;
+          var k = clamp(pr.t / pr.dur, 0, 1);
+          pr.mesh.position.set(
+            pr.sx + (pr.tx - pr.sx) * k,
+            pr.sy + (pr.ty - pr.sy) * k + Math.sin(k * Math.PI) * 1.1,
+            pr.sz + (pr.tz - pr.sz) * k
+          );
+          if (k >= 1) {
+            scene.remove(pr.mesh);
+            if (pr.onHit) pr.onHit();
+            projs.splice(p, 1);
+          }
+        }
+      }
+
+      function updateEvents(dt, t) {
+        if (merchant.active) {
+          merchant.timer -= dt;
+          if (merchant.mesh) {
+            merchant.mesh.position.x += (0 - merchant.mesh.position.x) * Math.min(1, dt * 1.8);
+            merchant.mesh.position.y = 0.25 + Math.sin(t * 2.2) * 0.08;
+            merchant.mesh.rotation.z = Math.sin(t * 1.8) * 0.05;
+          }
+          $('merchant-timer').textContent = Math.max(0, Math.ceil(merchant.timer)) + '초';
+          $('merchant-modal-timer').textContent = Math.max(0, Math.ceil(merchant.timer)) + '초 남음';
+          if (merchant.timer <= 0) despawnMerchant();
+        }
+
+        if (kraken.active) {
+          kraken.timer -= dt;
+          $('kraken-timer').textContent = Math.max(0, Math.ceil(kraken.timer)) + '초';
+          kraken.tentacles.forEach(function (tk) {
+            tk.mesh.rotation.z = Math.sin(t * 3.2 + tk.phase) * 0.22;
+            tk.atkCd -= dt;
+            if (tk.atkCd <= 0) {
+              tk.atkCd = 4.2;
+              var steal = Math.min(gameState.shells, Math.round(40 + gameState.wave * 18));
+              if (steal > 0) {
+                gameState.shells -= steal;
+                spawnFloatText(tk.x, 2.8, tk.z, '🐙 -' + steal + '🐚 약탈!', '#c084fc');
+              }
+              if (guards.length > 0 && Math.random() < 0.45) {
+                var rg = guards[Math.floor(Math.random() * guards.length)];
+                rg.stun = 2.4;
+                spawnFloatText(rg.x, 2.0, rg.z, '💫 수비대 기절!', '#f43f5e');
+              }
+              updateHUD();
+            }
+          });
+          if (kraken.timer <= 0) {
+            kraken.tentacles.forEach(function (tk) { scene.remove(tk.mesh); });
+            kraken.tentacles = []; kraken.active = false;
+            $('kraken-banner').classList.add('hidden');
+            showToast('🐙 크라켄이 심해로 돌아갔습니다.');
+          }
+        }
+
+        for (var i = gulls.length - 1; i >= 0; i--) {
+          var gl = gulls[i];
+          gl.mesh.position.x += gl.vx * dt;
+          gl.mesh.position.z += gl.vz * dt;
+          gl.wL.rotation.z = Math.sin(t * 12) * 0.45;
+          gl.wR.rotation.z = -Math.sin(t * 12) * 0.45;
+          if (gl.hp <= 0) {
+            var rew = 45 + gameState.wave * 12;
+            gameState.shells += rew;
+            spawnFloatText(gl.mesh.position.x, gl.mesh.position.y, gl.mesh.position.z, '🦅 +' + rew + '🐚', '#38bdf8');
+            scene.remove(gl.mesh); gulls.splice(i, 1);
+            updateHUD();
+          } else if (gl.mesh.position.z < -15) {
+            scene.remove(gl.mesh); gulls.splice(i, 1);
+          }
+        }
+      }
+
+      // ============================================================
+      // 14. UI, HUD, MODALS & RELIC EXCAVATION
+      // ============================================================
+      var toastTimer = null;
+      function showToast(msg) {
+        $('toast-msg').textContent = msg;
+        $('toast-box').classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { $('toast-box').classList.add('hidden'); }, 2200);
+      }
+
+      function spawnFloatText(wx, wy, wz, txt, color) {
+        if (!camera) return;
+        var v = new THREE.Vector3(wx, wy, wz).project(camera);
+        if (v.z > 1) return;
+        var el = document.createElement('div');
+        el.className = 'float-txt';
+        el.style.color = color || '#fff';
+        el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+        el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+        el.textContent = txt;
+        $('overlay-2d').appendChild(el);
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1150);
+      }
+
+      function updateHUD() {
+        $('title-best').textContent = '🏆 최고: W' + meta.bestWave;
+        $('title-pearls').textContent = '🦪 진주: ' + meta.pearls.toLocaleString();
+        $('hud-wave').textContent = 'W' + gameState.wave;
+        $('hud-castles').textContent = '🏰 ' + castles.length;
+        $('hud-shells').textContent = '🐚 ' + Math.floor(gameState.shells).toLocaleString();
+        $('hud-pearls').textContent = '🦪 ' + meta.pearls.toLocaleString();
+        $('hud-castle-lv').textContent = 'Lv.' + gameState.castleLv;
+        $('tool-raise-cost').textContent = '🐚 ' + getSculptCost(1.3);
+        $('tool-bw-lv').textContent = gameState.bwLv > 0 ? ('Lv.' + gameState.bwLv + ' (' + gameState.bwTurns + '턴)') : 'Lv.0 (광고)';
+
+        if (gameState.phase === 'prep') {
+          var isBoss = (gameState.wave % 5 === 0);
+          $('wave-status').textContent = isBoss ? ('🚨 다음 파도: W' + gameState.wave + ' 보스 쓰나미!') : ('다음 파도: 🌊 W' + gameState.wave + ' 파도');
+          $('wave-timer').textContent = Math.max(0, Math.ceil(gameState.prepTimer)) + '초';
+          $('wave-bar').style.width = clamp((gameState.prepTimer / gameState.maxPrep) * 100, 0, 100) + '%';
+        } else if (gameState.phase === 'wave') {
+          $('wave-status').textContent = '🌊 파도가 밀려오고 있습니다!';
+          $('wave-timer').textContent = '방어 중';
+          $('wave-bar').style.width = '100%';
+        }
+      }
+
+      function openDefModal(def) {
+        gameState.selectedDef = def;
+        gameState.defOpenAt = performance.now();
+        renderDefModal();
+        $('modal-defense').classList.remove('hidden');
+        AudioSys.popup();
+      }
+      function closeDefModal() {
+        gameState.selectedDef = null;
+        $('modal-defense').classList.add('hidden');
+      }
+      function renderDefModal() {
+        var d = gameState.selectedDef;
+        if (!d) return;
+        $('def-title').textContent = (d.type === 'fence' ? '🪵 울타리' : '🧱 돌담') + ' Lv.' + d.lv + ' / 10';
+        $('def-hp-txt').textContent = Math.round(d.hp) + '/' + d.maxHp;
+        $('def-hp-bar').style.width = clamp((d.hp / d.maxHp) * 100, 0, 100) + '%';
+        var upCost = Math.round((d.type === 'fence' ? 50 : 120) * Math.pow(1.45, d.lv - 1));
+        $('def-up-cost').textContent = d.lv >= 10 ? 'MAX' : ('🐚 ' + upCost.toLocaleString());
+        var repCost = Math.max(10, Math.round((d.maxHp - d.hp) * 0.25));
+        $('def-rep-cost').textContent = d.hp >= d.maxHp ? '완전' : ('🐚 ' + repCost.toLocaleString());
+        var sellVal = Math.round((d.type === 'fence' ? 30 : 80) * d.lv);
+        $('def-sell-val').textContent = '+' + sellVal.toLocaleString() + '🐚';
+      }
+
+      function renderCastleModal() {
+        $('castle-lv-title').textContent = '🏰 메인 본성 Lv.' + gameState.castleLv + ' / 5';
+        var cCost = Math.round(180 * Math.pow(2.1, gameState.castleLv - 1));
+        $('btn-up-castle').textContent = gameState.castleLv >= 5 ? 'MAX' : ('강화 🐚 ' + cCost.toLocaleString());
+
+        var html = '';
+        WORKER_DEFS.forEach(function (wd) {
+          var lv = gameState.workers[wd.key] || 0;
+          var cost = Math.round(wd.baseCost * Math.pow(1.55, lv));
+          html += '<div class="rounded-2xl p-2.5 bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">' +
+            '<div><div class="text-xs font-black text-slate-900">' + wd.icon + ' ' + wd.name + ' <span class="text-blue-600">Lv.' + lv + '/10</span></div>' +
+            '<div class="text-[10px] font-semibold text-slate-500">' + wd.desc + '</div></div>' +
+            '<button data-wkey="' + wd.key + '" type="button" class="btn-buy-w btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-blue-600 text-white text-[11px] font-black">' + (lv >= 10 ? 'MAX' : ('🐚 ' + cost.toLocaleString())) + '</button></div>';
+        });
+
+        var trCost = (gameState.truckCount + 1) * 5000;
+        html += '<div class="rounded-2xl p-2.5 bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">' +
+          '<div><div class="text-xs font-black text-slate-900">🚛 모래 덤프 트럭 <span class="text-amber-600">' + gameState.truckCount + '/10대</span></div>' +
+          '<div class="text-[10px] font-semibold text-slate-600">패인 모래 자동 복구 (쌓기 동일 비용 소모)</div></div>' +
+          '<button id="btn-buy-truck" type="button" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-amber-500 text-white text-[11px] font-black">' + (gameState.truckCount >= 10 ? 'MAX' : ('🐚 ' + trCost.toLocaleString())) + '</button></div>';
+
+        var trUpCost = Math.round(4000 * Math.pow(1.6, gameState.truckLv - 1));
+        html += '<div class="rounded-2xl p-2.5 bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">' +
+          '<div><div class="text-xs font-black text-slate-900">🛠️ 덤프 트럭 평탄화 강화 <span class="text-amber-700">Lv.' + gameState.truckLv + '/10</span></div>' +
+          '<div class="text-[10px] font-semibold text-slate-600">주행 속도 및 평탄화 반경 대폭 증가</div></div>' +
+          '<button id="btn-up-truck" type="button" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-orange-500 text-white text-[11px] font-black">' + (gameState.truckLv >= 10 ? 'MAX' : ('🐚 ' + trUpCost.toLocaleString())) + '</button></div>';
+
+        var sqCost = 3000 + gameState.squadCount * 2500;
+        html += '<div class="rounded-2xl p-2.5 bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2">' +
+          '<div><div class="text-xs font-black text-slate-900">🎯 해안 수비대 고용 <span class="text-indigo-600">' + gameState.squadCount + '/10명</span></div>' +
+          '<div class="text-[10px] font-semibold text-slate-600">갈매기·크라켄 집중 사격 (현재: ' + WEAPONS[gameState.weaponTier].icon + ' ' + WEAPONS[gameState.weaponTier].name + ')</div></div>' +
+          '<button id="btn-buy-squad" type="button" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-black">' + (gameState.squadCount >= 10 ? 'MAX' : ('🐚 ' + sqCost.toLocaleString())) + '</button></div>';
+
+        var nextWp = WEAPONS[gameState.weaponTier + 1];
+        html += '<div class="rounded-2xl p-2.5 bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">' +
+          '<div><div class="text-xs font-black text-slate-900">🔫 전체 화기 진화: ' + (nextWp ? (nextWp.icon + ' ' + nextWp.name) : '💣 해안 대포 MAX') + '</div>' +
+          '<div class="text-[10px] font-semibold text-slate-600">권총 → 저격총 → 기관총 → 해안 대포(광역 폭발)</div></div>' +
+          '<button id="btn-up-weapon" type="button" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-purple-600 text-white text-[11px] font-black">' + (nextWp ? ('🐚 ' + nextWp.cost.toLocaleString()) : 'MAX') + '</button></div>';
+
+        var ammoCost = Math.round(20000 * Math.pow(1.65, gameState.ammoLv - 1));
+        html += '<div class="rounded-2xl p-2.5 bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">' +
+          '<div><div class="text-xs font-black text-slate-900">💥 특수 탄약 강화 <span class="text-rose-600">Lv.' + gameState.ammoLv + '/10</span></div>' +
+          '<div class="text-[10px] font-semibold text-slate-600">수비대 전체 화력 +35%/Lv</div></div>' +
+          '<button id="btn-up-ammo" type="button" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-rose-600 text-white text-[11px] font-black">' + (gameState.ammoLv >= 10 ? 'MAX' : ('🐚 ' + ammoCost.toLocaleString())) + '</button></div>';
+
+        $('castle-units-list').innerHTML = html;
+
+        document.querySelectorAll('.btn-buy-w').forEach(function (b) {
+          b.onclick = function () {
+            var k = b.getAttribute('data-wkey');
+            var wd = WORKER_DEFS.find(function (x) { return x.key === k; });
+            var lv = gameState.workers[k] || 0;
+            if (lv >= 10) return;
+            var cost = Math.round(wd.baseCost * Math.pow(1.55, lv));
+            if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+            gameState.shells -= cost; gameState.workers[k] = lv + 1;
+            syncWorkersAndUnits(); AudioSys.upgrade(); renderCastleModal(); updateHUD();
+          };
+        });
+        $('btn-buy-truck').onclick = function () {
+          if (gameState.truckCount >= 10) return;
+          var cost = (gameState.truckCount + 1) * 5000;
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; gameState.truckCount++;
+          syncWorkersAndUnits(); AudioSys.upgrade(); renderCastleModal(); updateHUD();
+        };
+        $('btn-up-truck').onclick = function () {
+          if (gameState.truckLv >= 10) return;
+          var cost = Math.round(4000 * Math.pow(1.6, gameState.truckLv - 1));
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; gameState.truckLv++;
+          AudioSys.upgrade(); renderCastleModal(); updateHUD();
+        };
+        $('btn-buy-squad').onclick = function () {
+          if (gameState.squadCount >= 10) return;
+          var cost = 3000 + gameState.squadCount * 2500;
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; gameState.squadCount++;
+          syncWorkersAndUnits(); AudioSys.upgrade(); renderCastleModal(); updateHUD();
+        };
+        $('btn-up-weapon').onclick = function () {
+          var nw = WEAPONS[gameState.weaponTier + 1];
+          if (!nw) return;
+          if (gameState.shells < nw.cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= nw.cost; gameState.weaponTier++;
+          AudioSys.fanfare(); showToast('🔥 수비대 화기 진화: ' + nw.icon + ' ' + nw.name + '!');
+          renderCastleModal(); updateHUD();
+        };
+        $('btn-up-ammo').onclick = function () {
+          if (gameState.ammoLv >= 10) return;
+          var cost = Math.round(20000 * Math.pow(1.65, gameState.ammoLv - 1));
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; gameState.ammoLv++;
+          AudioSys.upgrade(); renderCastleModal(); updateHUD();
+        };
+      }
+
+      function renderLabModal() {
+        $('lab-pearls').textContent = '보유 진주: ' + meta.pearls.toLocaleString() + ' 🦪';
+        $('lab-list').innerHTML = LAB_DEFS.map(function (ld) {
+          var lv = meta.lab[ld.key] || 0;
+          var cost = ld.base + lv * 2;
+          return '<div class="rounded-2xl p-3 bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">' +
+            '<div><div class="text-xs font-black text-slate-900">' + ld.icon + ' ' + ld.name + ' <span class="text-purple-600">Lv.' + lv + '/10</span></div>' +
+            '<div class="text-[11px] font-semibold text-slate-500">' + ld.desc + '</div></div>' +
+            '<button data-lkey="' + ld.key + '" type="button" class="btn-buy-lab btn-tap shrink-0 px-3 py-2 rounded-xl bg-purple-600 text-white text-xs font-black">' + (lv >= 10 ? 'MAX' : ('🦪 ' + cost)) + '</button></div>';
+        }).join('');
+        document.querySelectorAll('.btn-buy-lab').forEach(function (b) {
+          b.onclick = function () {
+            var k = b.getAttribute('data-lkey');
+            var ld = LAB_DEFS.find(function (x) { return x.key === k; });
+            var lv = meta.lab[k] || 0;
+            if (lv >= 10) return;
+            var cost = ld.base + lv * 2;
+            if (meta.pearls < cost) { AudioSys.error(); showToast('진주가 부족합니다!'); return; }
+            meta.pearls -= cost; meta.lab[k] = lv + 1;
+            saveMeta(); AudioSys.upgrade(); renderLabModal(); updateHUD();
+          };
+        });
+      }
+
+      function excavateRelics(count, cost, isDeep) {
+        if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+        gameState.shells -= cost;
+        var prevSets = getSetCounts();
+        var results = [];
+        for (var i = 0; i < count; i++) {
+          var pool = isDeep ? RELICS.filter(function (r) { return r.rarity !== 'R'; }) : RELICS;
+          var pick = pool[Math.floor(Math.random() * pool.length)];
+          meta.relics[pick.id] = (meta.relics[pick.id] || 0) + 1;
+          results.push({ r: pick, lv: meta.relics[pick.id] });
+        }
+        saveMeta();
+        AudioSys.fanfare();
+        $('relic-result-box').classList.remove('hidden');
+        $('relic-result-grid').innerHTML = results.map(function (it) {
+          var bg = it.r.rarity === 'SSR' ? 'bg-amber-100 border-amber-400' : (it.r.rarity === 'SR' ? 'bg-purple-100 border-purple-300' : 'bg-white border-slate-200');
+          return '<div class="rounded-xl p-2 border ' + bg + ' text-center"><div class="text-lg">' + it.r.icon + '</div>' +
+            '<div class="text-[11px] font-black text-slate-900 truncate">' + it.r.name + '</div>' +
+            '<div class="text-[10px] font-bold text-slate-600">Lv.' + it.lv + ' (' + it.r.rarity + ')</div></div>';
+        }).join('');
+
+        var newSets = getSetCounts();
+        for (var sk in RELIC_SETS) {
+          if (newSets[sk] >= 2 && prevSets[sk] < 2) showSetBanner(RELIC_SETS[sk].icon + ' ' + RELIC_SETS[sk].name + ' (2세트)', RELIC_SETS[sk].b2);
+          else if (newSets[sk] >= 3 && prevSets[sk] < 3) showSetBanner(RELIC_SETS[sk].icon + ' ' + RELIC_SETS[sk].name + ' (3세트 완성!)', RELIC_SETS[sk].b3);
+        }
+        renderRelicsModal();
+        updateHUD();
+      }
+
+      function showSetBanner(title, desc) {
+        $('set-banner-title').textContent = title;
+        $('set-banner-desc').textContent = desc;
+        $('set-banner').classList.remove('hidden');
+        AudioSys.fanfare();
+        setTimeout(function () { $('set-banner').classList.add('hidden'); }, 3200);
+      }
+
+      function renderRelicsModal() {
+        $('relic-shells').textContent = '보유 조개: 🐚 ' + Math.floor(gameState.shells).toLocaleString();
+        var sets = getSetCounts();
+        var html = '';
+        for (var sk in RELIC_SETS) {
+          var s = RELIC_SETS[sk];
+          var cnt = sets[sk];
+          var items = RELICS.filter(function (r) { return r.set === sk; });
+          html += '<div class="rounded-2xl p-3 bg-slate-50 border border-slate-200">' +
+            '<div class="flex items-center justify-between mb-1.5"><span class="text-xs font-black text-slate-900">' + s.icon + ' ' + s.name + '</span>' +
+            '<span class="text-[11px] font-black ' + (cnt >= 2 ? 'text-amber-600' : 'text-slate-400') + '">' + cnt + '/3 수집</span></div>' +
+            '<div class="text-[10px] font-bold ' + (cnt >= 2 ? 'text-emerald-600' : 'text-slate-400') + '">• 2세트: ' + s.b2 + '</div>' +
+            '<div class="text-[10px] font-bold ' + (cnt >= 3 ? 'text-amber-600' : 'text-slate-400') + ' mb-2">• 3세트: ' + s.b3 + '</div>' +
+            '<div class="grid grid-cols-3 gap-1.5">' + items.map(function (r) {
+              var lv = meta.relics[r.id] || 0;
+              return '<div class="rounded-xl p-1.5 text-center border ' + (lv > 0 ? 'bg-white border-amber-300' : 'bg-slate-200/60 border-slate-200 opacity-50') + '">' +
+                '<div class="text-base">' + r.icon + '</div><div class="text-[9px] font-black truncate">' + r.name + '</div>' +
+                '<div class="text-[9px] font-bold text-blue-600">' + (lv > 0 ? 'Lv.' + lv : '미보유') + '</div></div>';
+            }).join('') + '</div></div>';
+        }
+        $('relic-codex-list').innerHTML = html;
+      }
+
+      function renderMerchantModal() {
+        $('merchant-list').innerHTML = merchant.items.map(function (it, idx) {
+          return '<div class="rounded-2xl p-3 bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">' +
+            '<div class="text-xs font-black text-slate-900">' + it.icon + ' ' + it.name + '</div>' +
+            '<button data-midx="' + idx + '" type="button" class="btn-buy-merch btn-tap shrink-0 px-3 py-2 rounded-xl ' + (it.bought ? 'bg-slate-300 text-slate-500' : 'bg-amber-500 text-white') + ' text-xs font-black">' + (it.bought ? '구매완료' : ('🐚 ' + it.cost.toLocaleString())) + '</button></div>';
+        }).join('');
+        document.querySelectorAll('.btn-buy-merch').forEach(function (b) {
+          b.onclick = function () {
+            var it = merchant.items[parseInt(b.getAttribute('data-midx'), 10)];
+            if (!it || it.bought) return;
+            if (gameState.shells < it.cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+            gameState.shells -= it.cost; it.bought = true;
+            if (it.id === 'pearls') { meta.pearls += 5; saveMeta(); }
+            else if (it.id === 'shield') { gameState.shieldTurns += 1; showToast('🛡️ 다음 파도 방벽 무적 활성화!'); }
+            else if (it.id === 'bless') {
+              var sub = castles.filter(function (c) { return !c.isMain && c.lv < 10; });
+              if (sub.length > 0) {
+                var tc = sub[Math.floor(Math.random() * sub.length)];
+                tc.lv++; scene.remove(tc.mesh); tc.mesh = buildTowerMesh(tc.lv);
+                tc.mesh.position.set(tc.x, getHeightAt(tc.x, tc.z) - 0.03, tc.z); scene.add(tc.mesh);
+                showToast('⚡ 성탑이 Lv.' + tc.lv + '로 축복받았습니다!');
+              } else { gameState.shells += it.cost; it.bought = false; showToast('강화할 성탑이 없습니다!'); return; }
+            } else if (it.id === 'calm') {
+              gameState.calmTurns += 1; flattenAllSand();
+              showToast('🌊 다음 파도 -50% & 해변 전체 평탄화!');
+            }
+            AudioSys.upgrade(); renderMerchantModal(); updateHUD();
+          };
+        });
+      }
+
+      var badgePool = [];
+      function update2DProjections() {
+        if (!camera || !gameState.started) return;
+        var wrap = $('overlay-2d');
+        var needed = 0;
+        function putBadge(wx, wy, wz, html) {
+          var v = new THREE.Vector3(wx, wy, wz).project(camera);
+          if (v.z > 1) return;
+          var el = badgePool[needed];
+          if (!el) { el = document.createElement('div'); wrap.appendChild(el); badgePool.push(el); }
+          el.className = 'def-badge';
+          el.style.display = 'flex';
+          el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+          el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+          el.innerHTML = html;
+          needed++;
+        }
+        castles.forEach(function (c) {
+          if (c.isMain) return;
+          putBadge(c.x, getHeightAt(c.x, c.z) + 1.85 + c.lv * 0.12, c.z,
+            '<span class="px-1.5 py-0.5 rounded-full bg-slate-900/80 text-amber-300 text-[10px] font-black shadow">🏯 Lv.' + c.lv + '</span>');
+        });
+        defenses.forEach(function (d) {
+          if (d.hp < d.maxHp || d === gameState.selectedDef) {
+            var pct = clamp((d.hp / d.maxHp) * 100, 0, 100);
+            putBadge(d.x, getHeightAt(d.x, d.z) + 1.35, d.z, '<div class="hp-bg"><div class="hp-fill" style="width:' + pct + '%;"></div></div>');
+          }
+        });
+        for (var i = needed; i < badgePool.length; i++) badgePool[i].style.display = 'none';
+      }
+
+      // ============================================================
+      // 15. INPUT, DRAG-TO-MERGE & TOOL PLACEMENT
+      // ============================================================
+      function getPointerHit(clientX, clientY) {
+        if (!renderer || !camera || !sandMesh) return null;
+        var rect = renderer.domElement.getBoundingClientRect();
+        ptrNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        ptrNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(ptrNDC, camera);
+        var hits = raycaster.intersectObject(sandMesh);
+        return hits.length > 0 ? hits[0].point : null;
+      }
+
+      function setupInput() {
+        var dom = renderer.domElement;
+
+        function onDown(e) {
+          if (!gameState.started || gameState.adBusy) return;
+          var pt = e.touches ? e.touches[0] : e;
+          var hit = getPointerHit(pt.clientX, pt.clientY);
+          if (!hit) return;
+
+          if (kraken.active) {
+            for (var k = 0; k < kraken.tentacles.length; k++) {
+              var tk = kraken.tentacles[k];
+              if (Math.hypot(hit.x - tk.x, hit.z - tk.z) < 2.1) {
+                hitTentacle(tk, 26 + gameState.castleLv * 8);
+                AudioSys.click();
+                return;
+              }
+            }
+          }
+
+          if (merchant.active && merchant.mesh && Math.hypot(hit.x - merchant.mesh.position.x, hit.z - merchant.mesh.position.z) < 2.6) {
+            renderMerchantModal();
+            $('modal-merchant').classList.remove('hidden');
+            AudioSys.popup();
+            return;
+          }
+
+          for (var c = 0; c < castles.length; c++) {
+            var tw = castles[c];
+            if (!tw.isMain && Math.hypot(hit.x - tw.x, hit.z - tw.z) < 1.25) {
+              dragTower = tw;
+              AudioSys.click();
+              return;
+            }
+          }
+
+          var bestDef = null, bestD = 1.6;
+          for (var i = 0; i < defenses.length; i++) {
+            var d = Math.hypot(hit.x - defenses[i].x, hit.z - defenses[i].z);
+            if (d < bestD) { bestD = d; bestDef = defenses[i]; }
+          }
+          if (bestDef) { openDefModal(bestDef); return; }
+          else if (gameState.selectedDef && performance.now() - gameState.defOpenAt > 350) closeDefModal();
+
+          if (gameState.tool === 'raise' || gameState.tool === 'dig') {
+            isSculpting = true;
+            applySculptAt(hit.x, hit.z);
+          } else if (gameState.tool === 'fence' || gameState.tool === 'wall') {
+            placeDefense(gameState.tool, hit.x, hit.z);
+          } else if (gameState.tool === 'tower') {
+            placeTower(hit.x, hit.z);
+          }
+        }
+
+        function onMove(e) {
+          if (!gameState.started || gameState.adBusy) return;
+          var pt = e.touches ? e.touches[0] : e;
+          var hit = getPointerHit(pt.clientX, pt.clientY);
+          if (!hit) return;
+          if (dragTower) {
+            dragTower.mesh.position.set(clamp(hit.x, -8.0, 8.0), getHeightAt(hit.x, hit.z) + 0.35, clamp(hit.z, -11.5, GOLD_Z));
+            return;
+          }
+          if (isSculpting) applySculptAt(hit.x, hit.z);
+        }
+
+        function onUp() {
+          isSculpting = false;
+          if (dragTower) {
+            var dt = dragTower; dragTower = null;
+            var px = dt.mesh.position.x, pz = dt.mesh.position.z;
+            var target = castles.find(function (c) {
+              return !c.isMain && c !== dt && c.lv === dt.lv && c.lv < 10 && Math.hypot(c.x - px, c.z - pz) < 1.75;
+            });
+            if (target) {
+              var sets = getSetCounts();
+              var jump = (sets.golden >= 2 && Math.random() < 0.25 && target.lv <= 8) ? 2 : 1;
+              target.lv = Math.min(10, target.lv + jump);
+              scene.remove(dt.mesh);
+              castles = castles.filter(function (c) { return c !== dt; });
+              scene.remove(target.mesh);
+              target.mesh = buildTowerMesh(target.lv);
+              target.mesh.position.set(target.x, getHeightAt(target.x, target.z) - 0.03, target.z);
+              scene.add(target.mesh);
+              var bonus = Math.round(45 * Math.pow(1.65, target.lv - 1));
+              gameState.shells += bonus;
+              spawnFloatText(target.x, getHeightAt(target.x, target.z) + 2.2, target.z, (jump === 2 ? '🌟 2단계 점프! ' : '✨ 합체! ') + 'Lv.' + target.lv + ' (+' + bonus + '🐚)', '#facc15');
+              AudioSys.merge();
+              updateHUD();
+            } else {
+              dt.x = px; dt.z = pz;
+              dt.mesh.position.set(dt.x, getHeightAt(dt.x, dt.z) - 0.03, dt.z);
+            }
+          }
+        }
+
+        dom.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        dom.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('touchmove', onMove, { passive: true });
+        window.addEventListener('touchend', onUp, { passive: true });
+      }
+
+      function applySculptAt(x, z) {
+        if (gameState.tool === 'raise') {
+          var cost = getSculptCost(getHeightAt(x, z));
+          if (gameState.shells < cost) return;
+          if (sculptSand(x, z, 0.22, 1.75)) {
+            gameState.shells -= cost;
+            sculptAccum++;
+            if (sculptAccum % 3 === 0) AudioSys.sand();
+            updateHUD();
+          }
+        } else {
+          if (sculptSand(x, z, -0.22, 1.75)) {
+            sculptAccum++;
+            if (sculptAccum % 3 === 0) AudioSys.sand();
+          }
+        }
+      }
+
+      function placeDefense(type, x, z) {
+        if (z < -10.5 || z > 4.2) { showToast('해변 건설 구역에 설치하세요!'); AudioSys.error(); return; }
+        var cost = COST[type];
+        if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+        gameState.shells -= cost;
+        var mesh = buildDefenseMesh(type, 1);
+        mesh.position.set(clamp(x, -7.8, 7.8), getHeightAt(x, z) - 0.03, z);
+        scene.add(mesh);
+        var maxHp = getDefMaxHp(type, 1);
+        defenses.push({ type: type, lv: 1, x: mesh.position.x, z: z, hp: maxHp, maxHp: maxHp, mesh: mesh });
+        if (type === 'fence') AudioSys.wood(); else AudioSys.stone();
+        updateHUD();
+      }
+
+      function placeTower(x, z) {
+        if (z < -11.5 || z > GOLD_Z) { showToast('안전존 또는 골든존 안쪽에 지으세요!'); AudioSys.error(); return; }
+        if (castles.some(function (c) { return Math.hypot(c.x - x, c.z - z) < 1.5; })) {
+          showToast('다른 성탑과 너무 가깝습니다! (드래그해 합체 가능)'); AudioSys.error(); return;
+        }
+        if (gameState.shells < COST.tower) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+        gameState.shells -= COST.tower;
+        var mesh = buildTowerMesh(1);
+        mesh.position.set(clamp(x, -7.8, 7.8), getHeightAt(x, z) - 0.03, z);
+        scene.add(mesh);
+        castles.push({ isMain: false, lv: 1, x: mesh.position.x, z: z, hp: 100, maxHp: 100, mesh: mesh });
+        AudioSys.stone();
+        updateHUD();
+      }
+
+      // ============================================================
+      // 16. STRICTLY CENTERED CAMERA (X = 0) & MAIN LOOP
+      // ============================================================
+      function updateCameraFraming() {
+        if (!camera || !renderer) return;
+        var w = window.innerWidth || 390, h = window.innerHeight || 844;
+        var aspect = w / h;
+        camera.aspect = aspect;
+        camera.fov = aspect < 0.7 ? 48 : 44;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+
+        var halfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+        var halfH = halfV * aspect;
+        var dist = clamp(9.2 / halfH, 20, 44);
+        camera.position.set(0, dist * 0.72, dist * 0.68 - 1.5);
+        camera.lookAt(0, 0.2, -1.8);
+      }
+
+      function resetRun() {
+        gameState.wave = 1;
+        gameState.shells = 500 + meta.lab.startShells * 120;
+        gameState.castleLv = 1; gameState.bwLv = 0; gameState.bwTurns = 0;
+        gameState.maxPrep = 20 + Math.round((meta.relics.g1 || 0) * 1.5);
+        gameState.prepTimer = gameState.maxPrep;
+        gameState.phase = 'prep';
+        gameState.workers = { shoveler: 0, mason: 0, gatherer: 0, hunter: 0, architect: 0 };
+        gameState.truckCount = 0; gameState.truckLv = 1;
+        gameState.squadCount = 0; gameState.weaponTier = 0; gameState.ammoLv = 1;
+        gameState.shieldTurns = 0; gameState.calmTurns = 0;
+
+        if (scene) {
+          defenses.forEach(function (d) { scene.remove(d.mesh); }); defenses = [];
+          castles.forEach(function (c) { if (!c.isMain) scene.remove(c.mesh); });
+          workerUnits.forEach(function (w) { scene.remove(w.mesh); }); workerUnits = [];
+          trucks.forEach(function (t) { scene.remove(t.mesh); }); trucks = [];
+          guards.forEach(function (g) { scene.remove(g.mesh); }); guards = [];
+          gulls.forEach(function (g) { scene.remove(g.mesh); }); gulls = [];
+          projs.forEach(function (p) { scene.remove(p.mesh); }); projs = [];
+          despawnMerchant();
+          if (kraken.active) {
+            kraken.tentacles.forEach(function (tk) { scene.remove(tk.mesh); });
+            kraken.tentacles = []; kraken.active = false;
+            $('kraken-banner').classList.add('hidden');
+          }
+          rebuildBreakwaters();
+          resetTerrain();
+          spawnMainCastle();
+          updateCameraFraming();
+        }
+        closeDefModal();
+        updateHUD();
+      }
+
+      window.startGameNow = function () {
+        try { AudioSys.init(); AudioSys.fanfare(); } catch (e) {}
+        var ov = $('title-overlay');
+        if (ov) ov.style.display = 'none';
+        $('hud').classList.remove('hidden');
+        $('bottom-bar').classList.remove('hidden');
+        gameState.started = true;
+        resetRun();
+      };
+
+      function animate() {
+        requestAnimationFrame(animate);
+        var dt = Math.min(0.05, clock ? clock.getDelta() : 0.016);
+        var t = clock ? clock.elapsedTime : 0;
+
+        if (oceanGeo && oceanMesh) {
+          var pos = oceanGeo.attributes.position;
+          var surge = gameState.phase === 'wave' ? Math.sin(clamp(gameState.waveT / 4.2, 0, 1) * Math.PI) : 0;
+          var lap = Math.sin(t * 1.85) * 0.32;
+          var targetOceanZ = 16.0 - surge * (6.8 + gameState.wavePower * 2.0) + lap;
+          oceanMesh.position.z += (targetOceanZ - oceanMesh.position.z) * Math.min(1, dt * 4.5);
+          var baseWaterY = 0.22 + surge * 0.36;
+          oceanMesh.position.y = baseWaterY;
+
+          for (var i = 0; i < pos.count; i++) {
+            var ox = pos.getX(i), oz = pos.getZ(i);
+            pos.setY(i, Math.sin(oz * 0.42 + t * 2.2) * 0.14 + Math.cos(ox * 0.32 + t * 1.35) * 0.06);
+          }
+          pos.needsUpdate = true;
+          oceanGeo.computeVertexNormals();
+
+          var waterlineZ = clamp(2.0 + (0.65 - baseWaterY) / 0.16 - surge * 3.8 + lap * 0.7, -8.0, 6.2);
+          [
+            { mesh: foamMesh1, zOff: 0.0, yOff: 0.055, waveAmp: 0.24 },
+            { mesh: foamMesh2, zOff: 1.05, yOff: 0.035, waveAmp: 0.18 }
+          ].forEach(function (fObj, idx) {
+            if (!fObj.mesh) return;
+            var fp = fObj.mesh.geometry.attributes.position;
+            fObj.mesh.position.set(0, 0, waterlineZ + fObj.zOff);
+            for (var j = 0; j < fp.count; j++) {
+              var fx = fp.getX(j);
+              var fzWorld = waterlineZ + fObj.zOff + fp.getZ(j) + Math.sin(fx * 0.55 + t * 1.9 + idx) * fObj.waveAmp;
+              fp.setY(j, Math.max(baseWaterY + 0.04, getHeightAt(fx, fzWorld) + fObj.yOff));
+            }
+            fp.needsUpdate = true;
+          });
+
+          bwFoamMeshes.forEach(function (fm, idx) {
+            fm.position.y = baseWaterY + 0.06 + Math.sin(t * 2.5 + idx) * 0.025;
+            fm.material.opacity = 0.44 + Math.sin(t * 2.1 + idx) * 0.14;
+          });
+        }
+
+        clouds.forEach(function (cl) {
+          cl.mesh.position.x += cl.spd * dt;
+          if (cl.mesh.position.x > 30) cl.mesh.position.x = -30;
+        });
+        palms.forEach(function (p) { p.crown.rotation.z = Math.sin(t * 1.4 + p.phase) * 0.08; });
+        fishes.forEach(function (f) {
+          f.mesh.position.x += f.dir * f.spd * dt;
+          if (Math.abs(f.mesh.position.x) > 8.2) { f.dir *= -1; f.mesh.rotation.y = f.dir > 0 ? 0 : Math.PI; }
+          f.mesh.position.z = f.baseZ + Math.sin(t * 2 + f.baseZ) * 0.25;
+        });
+
+        if (gameState.started && !gameState.adBusy) {
+          if (gameState.phase === 'prep') {
+            gameState.prepTimer -= dt;
+            if (gameState.prepTimer <= 0) startWave(false);
+            updateHUD();
+          } else if (gameState.phase === 'wave') {
+            gameState.waveT += dt;
+            if (!gameState.wavePeak && gameState.waveT >= 2.0) {
+              gameState.wavePeak = true;
+              applyWaveImpact();
+            }
+            if (gameState.waveT >= 4.2 && gameState.phase === 'wave') finishWave();
+          }
+          updateUnits(dt);
+          updateEvents(dt, t);
+          if (terrainDirty) updateTerrainMesh();
+          update2DProjections();
+        }
+
+        if (renderer && scene && camera) renderer.render(scene, camera);
+      }
+
+      function init3D() {
+        try {
+          if (typeof THREE === 'undefined') { setTimeout(init3D, 150); return; }
+          scene = new THREE.Scene();
+          scene.fog = new THREE.Fog(0xdbeafe, 42, 86);
+
+          camera = new THREE.PerspectiveCamera(45, (window.innerWidth || 390) / (window.innerHeight || 844), 0.1, 140);
+          renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.outputEncoding = THREE.sRGBEncoding;
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.05;
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          $('canvas-wrap').appendChild(renderer.domElement);
+
+          raycaster = new THREE.Raycaster();
+          ptrNDC = new THREE.Vector2();
+          clock = new THREE.Clock();
+
+          makeSkyDome();
+
+          // PBR Lighting Rig
+          scene.add(new THREE.HemisphereLight(0x9be7ff, 0xc79c63, 0.68));
+          var sun = new THREE.DirectionalLight(0xfff5e0, 1.45);
+          sun.position.set(14, 28, 12);
+          sun.castShadow = true;
+          sun.shadow.mapSize.width = 2048;
+          sun.shadow.mapSize.height = 2048;
+          sun.shadow.camera.near = 4;
+          sun.shadow.camera.far = 72;
+          sun.shadow.camera.left = -14;
+          sun.shadow.camera.right = 14;
+          sun.shadow.camera.top = 22;
+          sun.shadow.camera.bottom = -22;
+          sun.shadow.bias = -0.0005;
+          sun.shadow.normalBias = 0.03;
+          scene.add(sun);
+
+          var rim = new THREE.DirectionalLight(0x88ddff, 0.35);
+          rim.position.set(-14, 14, -10);
+          scene.add(rim);
+
+          var maxAniso = renderer.capabilities && renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 8;
+          var tex = makeSilkySandTextures(maxAniso);
+          sandGeo = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D, GRID_X, GRID_Z);
+          sandGeo.rotateX(-Math.PI / 2);
+          sandGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sandGeo.attributes.position.count * 3), 3));
+          sandMesh = new THREE.Mesh(
+            sandGeo,
+            new THREE.MeshStandardMaterial({
+              map: tex.diff, bumpMap: tex.bump, bumpScale: 0.06,
+              vertexColors: true, roughness: 0.88, metalness: 0.02
+            })
+          );
+          sandMesh.receiveShadow = true;
+          scene.add(sandMesh);
+
+          resetTerrain();
+          buildDecorAndZones();
+          buildOcean();
+          spawnMainCastle();
+          updateCameraFraming();
+          setupInput();
+          window.addEventListener('resize', updateCameraFraming);
+          animate();
+        } catch (e) {
+          console.warn('3D init error:', e);
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        $('btn-start').addEventListener('click', window.startGameNow);
+
+        loadMeta();
+        updateHUD();
+
+        $('btn-title-lab').addEventListener('click', function () { AudioSys.init(); AudioSys.popup(); renderLabModal(); $('modal-lab').classList.remove('hidden'); });
+        $('btn-open-lab').addEventListener('click', function () { AudioSys.popup(); renderLabModal(); $('modal-lab').classList.remove('hidden'); });
+        $('btn-close-lab').addEventListener('click', function () { AudioSys.close(); $('modal-lab').classList.add('hidden'); });
+
+        $('btn-open-castle').addEventListener('click', function () { AudioSys.popup(); renderCastleModal(); $('modal-castle').classList.remove('hidden'); });
+        $('btn-close-castle').addEventListener('click', function () { AudioSys.close(); $('modal-castle').classList.add('hidden'); });
+        $('btn-up-castle').addEventListener('click', function () {
+          if (gameState.castleLv >= 5) return;
+          var cost = Math.round(180 * Math.pow(2.1, gameState.castleLv - 1));
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; gameState.castleLv++;
+          spawnMainCastle(); AudioSys.upgrade(); renderCastleModal(); updateHUD();
+        });
+
+        $('btn-open-relics').addEventListener('click', function () { AudioSys.popup(); renderRelicsModal(); $('modal-relics').classList.remove('hidden'); });
+        $('btn-close-relics').addEventListener('click', function () { AudioSys.close(); $('modal-relics').classList.add('hidden'); });
+        $('tab-excavate').addEventListener('click', function () {
+          AudioSys.click();
+          $('tab-excavate').classList.add('active'); $('tab-codex').classList.remove('active');
+          $('panel-excavate').classList.remove('hidden'); $('panel-codex').classList.add('hidden');
+        });
+        $('tab-codex').addEventListener('click', function () {
+          AudioSys.click();
+          $('tab-codex').classList.add('active'); $('tab-excavate').classList.remove('active');
+          $('panel-codex').classList.remove('hidden'); $('panel-excavate').classList.add('hidden');
+          renderRelicsModal();
+        });
+        $('btn-gacha-1').addEventListener('click', function () { excavateRelics(1, 15000, false); });
+        $('btn-gacha-10').addEventListener('click', function () { excavateRelics(10, 135000, false); });
+        $('btn-deep-1').addEventListener('click', function () { excavateRelics(1, 60000, true); });
+        $('btn-deep-10').addEventListener('click', function () { excavateRelics(10, 540000, true); });
+
+        $('merchant-banner').addEventListener('click', function () { AudioSys.popup(); renderMerchantModal(); $('modal-merchant').classList.remove('hidden'); });
+        $('btn-close-merchant').addEventListener('click', function () { AudioSys.close(); $('modal-merchant').classList.add('hidden'); });
+
+        $('btn-mute').addEventListener('click', function () {
+          var m = AudioSys.toggleMute();
+          $('btn-mute').textContent = m ? '🔇' : '🔊';
+        });
+        $('btn-wave-now').addEventListener('click', function () { AudioSys.click(); startWave(true); });
+
+        document.querySelectorAll('.tool-btn').forEach(function (b) {
+          b.addEventListener('click', function () {
+            document.querySelectorAll('.tool-btn').forEach(function (x) { x.classList.remove('active'); });
+            b.classList.add('active');
+            gameState.tool = b.getAttribute('data-tool');
+            AudioSys.tool();
+          });
+        });
+
+        // 100% FREE AD-BASED BREAKWATER (ZERO SHELL COST)
+        $('btn-breakwater').addEventListener('click', function () {
+          if (gameState.bwLv >= 6 && gameState.bwTurns >= 5) {
+            showToast('방파제가 이미 최대 레벨(5턴)입니다!');
+            return;
+          }
+          playSimulatedAd('🎬 광고 시청 중... 방파제 보강', function () {
+            if (gameState.bwLv < 6) gameState.bwLv++;
+            gameState.bwTurns = 5;
+            rebuildBreakwaters();
+            AudioSys.stone();
+            showToast('🌊 무료 방파제 Lv.' + gameState.bwLv + ' 보강 완료! (5턴 유지)');
+            updateHUD();
+          });
+        });
+
+        $('btn-def-close').addEventListener('click', function () { AudioSys.close(); closeDefModal(); });
+        $('btn-def-up').addEventListener('click', function () {
+          var d = gameState.selectedDef;
+          if (!d || d.lv >= 10) return;
+          var cost = Math.round((d.type === 'fence' ? 50 : 120) * Math.pow(1.45, d.lv - 1));
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; d.lv++;
+          d.maxHp = getDefMaxHp(d.type, d.lv); d.hp = d.maxHp;
+          scene.remove(d.mesh); d.mesh = buildDefenseMesh(d.type, d.lv);
+          d.mesh.position.set(d.x, getHeightAt(d.x, d.z) - 0.03, d.z); scene.add(d.mesh);
+          AudioSys.upgrade(); renderDefModal(); updateHUD();
+        });
+        $('btn-def-rep').addEventListener('click', function () {
+          var d = gameState.selectedDef;
+          if (!d || d.hp >= d.maxHp) return;
+          var cost = Math.max(10, Math.round((d.maxHp - d.hp) * 0.25));
+          if (gameState.shells < cost) { AudioSys.error(); showToast('조개가 부족합니다!'); return; }
+          gameState.shells -= cost; d.hp = d.maxHp;
+          AudioSys.upgrade(); renderDefModal(); updateHUD();
+        });
+        $('btn-def-sell').addEventListener('click', function () {
+          var d = gameState.selectedDef;
+          if (!d) return;
+          var val = Math.round((d.type === 'fence' ? 30 : 80) * d.lv);
+          gameState.shells += val;
+          scene.remove(d.mesh);
+          defenses = defenses.filter(function (x) { return x !== d; });
+          closeDefModal(); AudioSys.click(); updateHUD();
+        });
+
+        $('btn-reward-1x').addEventListener('click', function () { AudioSys.click(); claimReward(1); });
+        $('btn-reward-2x').addEventListener('click', function () {
+          playSimulatedAd('🎬 광고 시청 중... 웨이브 보상 2배!', function () {
+            AudioSys.fanfare();
+            claimReward(2);
+          });
+        });
+        $('btn-revive').addEventListener('click', function () {
+          playSimulatedAd('🎬 광고 시청 중... 모래왕국 부활!', function () {
+            $('modal-gameover').classList.add('hidden');
+            gameState.shells += 300;
+            spawnMainCastle();
+            gameState.phase = 'prep';
+            gameState.prepTimer = gameState.maxPrep;
+            AudioSys.fanfare();
+            updateHUD();
+          });
+        });
+        $('btn-home').addEventListener('click', function () {
+          $('modal-gameover').classList.add('hidden');
+          $('hud').classList.add('hidden');
+          $('bottom-bar').classList.add('hidden');
+          $('title-overlay').style.display = 'flex';
+          gameState.started = false;
+          gameState.phase = 'title';
+        });
+
+        init3D();
+      });
+    })();
+  </script>
+</body>
+</html>
